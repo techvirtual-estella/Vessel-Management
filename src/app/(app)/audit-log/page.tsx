@@ -74,6 +74,7 @@ const ACTION_LABELS: Record<string, string> = {
   DRYDOCK_PLAN_SUBMITTED: "Pre-drydock plan submitted",
   DRYDOCK_PLAN_APPROVED: "Pre-drydock plan approved",
   DRYDOCK_PLAN_REVISION_REQUESTED: "Pre-drydock plan revision requested",
+  DRYDOCK_PLAN_REVISION_STARTED: "Pre-drydock plan revision started",
   DRYDOCK_RELEASED: "Vessel released from drydock",
   JOB_ORDER_CREATED: "Job order added",
   JOB_ORDER_UPDATED: "Job order updated",

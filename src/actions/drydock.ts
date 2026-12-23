@@ -198,6 +198,11 @@ export async function saveDrydockAction(fd: FormData): Promise<ActionResult<{ id
           jobNumber: true,
           opexLogId: true,
           vesselId: true,
+          yard: true,
+          scope: true,
+          plannedStartDate: true,
+          plannedEndDate: true,
+          notes: true,
           status: true,
           planStatus: true,
           releasedAt: true,
@@ -208,22 +213,36 @@ export async function saveDrydockAction(fd: FormData): Promise<ActionResult<{ id
       if (existing.releasedAt) {
         throw new ActionError("This drydock job has been released into Drydock History and is read-only.");
       }
-      if (existing.planStatus === "SUBMITTED") {
-        throw new ActionError(
-          "This pre-drydock plan is awaiting Drydock Superintendent review. It can be edited again once a revision is requested.",
-        );
-      }
       if (parsed.status === "IN_PROGRESS" && existing.status !== "IN_PROGRESS" && !canStartDrydock(user.role)) {
         throw new ActionError(
           "Only a Fleet Manager or System Admin can move a vessel into drydock (set the job to In Progress).",
         );
       }
 
-      // Revision footprint: edits after a revision request move the plan to REVISED.
+      // Plan fields: vessel, shipyard, scope, planned window and notes.
+      const planDetailsChanged =
+        existing.vesselId !== parsed.vesselId ||
+        existing.yard !== parsed.yard ||
+        existing.scope !== parsed.scope ||
+        existing.plannedStartDate.getTime() !== parsed.plannedStartDate.getTime() ||
+        existing.plannedEndDate.getTime() !== parsed.plannedEndDate.getTime() ||
+        (existing.notes ?? null) !== (parsed.notes ?? null);
+
+      if (existing.planStatus === "APPROVED" && planDetailsChanged) {
+        throw new ActionError(
+          "This pre-drydock plan is approved and locked. Choose Revise plan to start a revision — the revised plan needs Drydock Superintendent approval again before it replaces the approved plan. Status and actual dates can still be updated.",
+        );
+      }
+
+      // Revision footprint: edits after a revision request move the plan to REVISED; plan edits made
+      // while awaiting review keep the plan SUBMITTED but are stamped so the reviewer sees what changed.
       const underRevision = existing.planStatus === "REVISION_REQUIRED" || existing.planStatus === "REVISED";
+      const editedWhileSubmitted = existing.planStatus === "SUBMITTED" && planDetailsChanged;
       const revisionData = underRevision
         ? { planStatus: "REVISED" as const, revisedAt: new Date(), revisedById: user.id }
-        : {};
+        : editedWhileSubmitted
+          ? { revisedAt: new Date(), revisedById: user.id }
+          : {};
 
       const { vesselChange, previousVesselChange } = await prisma.$transaction(async (tx) => {
         // If the job moved to another vessel, release the previous vessel first.
@@ -262,7 +281,9 @@ export async function saveDrydockAction(fd: FormData): Promise<ActionResult<{ id
         action: "DRYDOCK_UPDATED",
         tableName: "drydock_jobs",
         recordId: id,
-        summary: `Updated ${existing.jobNumber}: ${summary}${underRevision ? " (revised after review)" : ""}`,
+        summary: `Updated ${existing.jobNumber}: ${summary}${
+          underRevision ? " (revised after review)" : editedWhileSubmitted ? " (plan edited while awaiting review)" : ""
+        }`,
       });
       if (previousVesselChange) {
         await logAudit({
@@ -500,6 +521,68 @@ export async function reviewDrydockPlanAction(fd: FormData): Promise<ActionResul
   });
 }
 
+/**
+ * Post-approval revision: an approved plan is locked, so Fleet Manager, System
+ * Admin or the Superintendent starts a revision first. The plan becomes REVISED
+ * (editable) and must be resubmitted and approved again before the revision
+ * replaces the previously approved plan.
+ */
+export async function startDrydockPlanRevisionAction(id: string): Promise<ActionResult<{ id: string }>> {
+  return runAction(async () => {
+    const user = await requirePermission("drydock.manage");
+    const job = await prisma.drydockJob.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        jobNumber: true,
+        planStatus: true,
+        releasedAt: true,
+        revisionCount: true,
+        vessel: { select: { name: true } },
+      },
+    });
+    if (!job) throw new ActionError("Drydock job not found.");
+    if (job.releasedAt) throw new ActionError("This drydock job has been released and is read-only.");
+    if (job.planStatus !== "APPROVED") {
+      throw new ActionError("Only an approved pre-drydock plan can be revised.");
+    }
+
+    const now = new Date();
+    const nextRevision = job.revisionCount + 1;
+    await prisma.$transaction(async (tx) => {
+      // A fresh revision round: pending amber tags from earlier rounds are cleared.
+      await tx.jobOrder.updateMany({ where: { jobId: id }, data: { revisedAt: null } });
+      await tx.drydockJob.update({
+        where: { id },
+        data: {
+          planStatus: "REVISED",
+          revisionCount: { increment: 1 },
+          revisedAt: now,
+          revisedById: user.id,
+          reviewedAt: null,
+          reviewedById: null,
+          reviewComments: null,
+          submittedAt: null,
+          submittedById: null,
+        },
+      });
+    });
+
+    await logAudit({
+      userId: user.id,
+      action: "DRYDOCK_PLAN_REVISION_STARTED",
+      tableName: "drydock_jobs",
+      recordId: id,
+      summary: `Started revision ${nextRevision} of approved pre-drydock plan ${job.jobNumber} (${job.vessel.name}) — needs Drydock Superintendent approval again`,
+    });
+    revalidatePath("/", "layout");
+    return {
+      message: `Revision ${nextRevision} started for ${job.jobNumber} — edit the job orders and plan details, then resubmit for Drydock Superintendent approval.`,
+      data: { id },
+    };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Job orders — planned repair work items, sequenced by repair order
 // ---------------------------------------------------------------------------
@@ -618,9 +701,11 @@ export async function saveJobOrderAction(fd: FormData): Promise<ActionResult<{ i
     if (job.releasedAt) {
       throw new ActionError("This drydock job has been released into Drydock History and is read-only.");
     }
-    if (job.planStatus === "SUBMITTED") {
+    // Plan edits are allowed before approval (Draft, Submitted, Revision requested, Revised).
+    // Once approved, the plan is locked until someone starts a revision. Actuals stay editable.
+    if (mode === "plan" && job.planStatus === "APPROVED") {
       throw new ActionError(
-        "This pre-drydock plan is awaiting Drydock Superintendent review. Job orders can be edited again once a revision is requested.",
+        "This pre-drydock plan is approved and locked. Choose Revise plan to start a revision — the revised plan needs Drydock Superintendent approval again before it replaces the approved job orders.",
       );
     }
 
@@ -629,6 +714,8 @@ export async function saveJobOrderAction(fd: FormData): Promise<ActionResult<{ i
     if (mode === "plan") {
       const parsed = parseJobOrderPlan(fd);
       const underRevision = job.planStatus === "REVISION_REQUIRED" || job.planStatus === "REVISED";
+      const editedWhileSubmitted = job.planStatus === "SUBMITTED";
+      const flagRevised = underRevision || editedWhileSubmitted;
 
       const saved = await prisma.$transaction(async (tx) => {
         let savedId = orderId;
@@ -637,11 +724,11 @@ export async function saveJobOrderAction(fd: FormData): Promise<ActionResult<{ i
           if (!existing) throw new ActionError("Job order not found on this drydock job.");
           await tx.jobOrder.update({
             where: { id: orderId },
-            data: { ...parsed, ...(underRevision ? { revisedAt: now } : {}) },
+            data: { ...parsed, ...(flagRevised ? { revisedAt: now } : {}) },
           });
         } else {
           const created = await tx.jobOrder.create({
-            data: { jobId, ...parsed, ...(underRevision ? { revisedAt: now } : {}) },
+            data: { jobId, ...parsed, ...(flagRevised ? { revisedAt: now } : {}) },
             select: { id: true },
           });
           savedId = created.id;
@@ -650,6 +737,12 @@ export async function saveJobOrderAction(fd: FormData): Promise<ActionResult<{ i
           await tx.drydockJob.update({
             where: { id: jobId },
             data: { planStatus: "REVISED", revisedAt: now, revisedById: user.id },
+          });
+        } else if (editedWhileSubmitted) {
+          // Still awaiting review: keep SUBMITTED, stamp the change for the reviewer.
+          await tx.drydockJob.update({
+            where: { id: jobId },
+            data: { revisedAt: now, revisedById: user.id },
           });
         }
         return savedId;
@@ -661,7 +754,7 @@ export async function saveJobOrderAction(fd: FormData): Promise<ActionResult<{ i
         tableName: "job_orders",
         recordId: saved,
         summary: `${orderId ? "Updated" : "Added"} job order #${parsed.sequence} ${parsed.name} on ${job.jobNumber} (${job.vessel.name}) — est. ${formatPeso(parsed.estimatedCost)}${
-          underRevision ? " (revised after review)" : ""
+          underRevision ? " (revised after review)" : editedWhileSubmitted ? " (edited while awaiting review)" : ""
         }`,
       });
       revalidatePath("/", "layout");
@@ -749,9 +842,9 @@ export async function deleteJobOrderAction(orderId: string): Promise<ActionResul
     if (existing.job.releasedAt) {
       throw new ActionError("This drydock job has been released into Drydock History and is read-only.");
     }
-    if (existing.job.planStatus === "SUBMITTED") {
+    if (existing.job.planStatus === "APPROVED") {
       throw new ActionError(
-        "This pre-drydock plan is awaiting Drydock Superintendent review. Job orders can be edited again once a revision is requested.",
+        "This pre-drydock plan is approved and locked. Choose Revise plan to start a revision — the revised plan needs Drydock Superintendent approval again before it replaces the approved job orders.",
       );
     }
 
@@ -760,10 +853,16 @@ export async function deleteJobOrderAction(orderId: string): Promise<ActionResul
       await tx.jobOrder.delete({ where: { id: orderId } });
       const underRevision =
         existing.job.planStatus === "REVISION_REQUIRED" || existing.job.planStatus === "REVISED";
+      const editedWhileSubmitted = existing.job.planStatus === "SUBMITTED";
       if (underRevision) {
         await tx.drydockJob.update({
           where: { id: existing.jobId },
           data: { planStatus: "REVISED", revisedAt: now, revisedById: user.id },
+        });
+      } else if (editedWhileSubmitted) {
+        await tx.drydockJob.update({
+          where: { id: existing.jobId },
+          data: { revisedAt: now, revisedById: user.id },
         });
       }
       // Actual totals may have changed: resync OPEX.
@@ -841,9 +940,9 @@ export async function moveJobOrderAction(
     if (order.job.releasedAt) {
       throw new ActionError("This drydock job has been released into Drydock History and is read-only.");
     }
-    if (order.job.planStatus === "SUBMITTED") {
+    if (order.job.planStatus === "APPROVED") {
       throw new ActionError(
-        "This pre-drydock plan is awaiting Drydock Superintendent review. Job orders can be edited again once a revision is requested.",
+        "This pre-drydock plan is approved and locked. Choose Revise plan to start a revision — the revised plan needs Drydock Superintendent approval again before it replaces the approved job orders.",
       );
     }
 
@@ -864,20 +963,28 @@ export async function moveJobOrderAction(
       .filter((row) => row.sequence !== row.previous);
 
     const underRevision = order.job.planStatus === "REVISION_REQUIRED" || order.job.planStatus === "REVISED";
+    const editedWhileSubmitted = order.job.planStatus === "SUBMITTED";
     const now = new Date();
     await prisma.$transaction(async (tx) => {
       for (const row of changed) {
         await tx.jobOrder.update({ where: { id: row.id }, data: { sequence: row.sequence } });
       }
-      if (underRevision) {
+      if (underRevision || editedWhileSubmitted) {
         await tx.jobOrder.updateMany({
           where: { id: { in: [siblings[index].id, siblings[target].id] } },
           data: { revisedAt: now },
         });
-        await tx.drydockJob.update({
-          where: { id: order.jobId },
-          data: { planStatus: "REVISED", revisedAt: now, revisedById: user.id },
-        });
+        if (underRevision) {
+          await tx.drydockJob.update({
+            where: { id: order.jobId },
+            data: { planStatus: "REVISED", revisedAt: now, revisedById: user.id },
+          });
+        } else {
+          await tx.drydockJob.update({
+            where: { id: order.jobId },
+            data: { revisedAt: now, revisedById: user.id },
+          });
+        }
       }
     });
 

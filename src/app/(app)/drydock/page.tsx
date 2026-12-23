@@ -114,12 +114,13 @@ type JobRecord = {
 const PLAN_HINTS: Record<string, string> = {
   DRAFT: "Pre-drydock plan — add job orders with estimated costs, then submit the plan for Drydock Superintendent review.",
   SUBMITTED:
-    "Awaiting review by the Drydock Superintendent (Technical Superintendent). Job orders and plan details are locked while under review.",
+    'Awaiting approval by the Drydock Superintendent or a System Admin. The Superintendent, Fleet Manager and System Admin can still edit the plan until it is approved; changed items are flagged with an amber "rev" tag.',
   APPROVED:
-    "Pre-drydock plan approved. A Fleet Manager or System Admin can now move the vessel into drydock by setting the job In Progress.",
+    "Pre-drydock plan approved — plan editing is locked. Choose Revise plan to start a revision; the revised plan must be approved again by the Drydock Superintendent or a System Admin before it replaces this approved plan. A Fleet Manager or System Admin can move the vessel into drydock by setting the job In Progress.",
   REVISION_REQUIRED:
     'Revision requested — update the job orders and resubmit. Changed items are flagged with an amber "rev" tag.',
-  REVISED: "Plan revised — resubmit it for Drydock Superintendent review. Changed items are flagged with an amber \"rev\" tag.",
+  REVISED:
+    'Plan revised — resubmit it for Drydock Superintendent approval. Changed items are flagged with an amber "rev" tag.',
 };
 
 function one(value: string | string[] | undefined): string {
@@ -917,8 +918,14 @@ export default async function DrydockPage({
               );
               const orderRows = orders.map(toOrderRow);
               const jobRow = toJobRow(job);
-              const locked = job.planStatus === "SUBMITTED" || Boolean(job.releasedAt);
-              const editable = canManage && !locked;
+              const released = Boolean(job.releasedAt);
+              const isApproved = job.planStatus === "APPROVED";
+              const isSubmitted = job.planStatus === "SUBMITTED";
+              // Plan edits (job details + job orders) are allowed before approval and during a revision;
+              // an approved plan is locked until someone starts a revision (Revise plan).
+              const editable = canManage && !released && !isApproved;
+              // Actuals (status, actual cost, days spent, % done, notes) stay editable any time before release.
+              const canEditActuals = canManage && !released;
               const estTotal = estimatedOf(job);
               const actTotal = actualOf(job);
               const planHint = PLAN_HINTS[job.planStatus] ?? "";
@@ -1040,7 +1047,7 @@ export default async function DrydockPage({
                           canReview={canReview}
                         />
                       ) : null}
-                      {editable ? (
+                      {canManage && !released ? (
                         <DrydockDialogButton
                           vessels={vesselOptions}
                           job={jobRow}
@@ -1053,10 +1060,18 @@ export default async function DrydockPage({
                     </div>
                   </div>
 
-                  {locked && !job.releasedAt ? (
+                  {isSubmitted && !released ? (
                     <div className="flex items-center gap-1.5 border-b border-slate-100 bg-amber-50/50 px-5 py-2 text-[11px] text-amber-800">
-                      <Lock className="size-3.5 shrink-0" /> This pre-drydock plan is awaiting Drydock Superintendent
-                      review — editing is locked until a revision is requested or the plan is approved.
+                      <Lock className="size-3.5 shrink-0" /> Awaiting Drydock Superintendent review — the
+                      Superintendent, Fleet Manager or System Admin can still edit the plan until it is approved.
+                      Changed job orders are flagged with an amber &ldquo;rev&rdquo; tag.
+                    </div>
+                  ) : null}
+                  {isApproved && !released ? (
+                    <div className="flex items-center gap-1.5 border-b border-slate-100 bg-emerald-50/50 px-5 py-2 text-[11px] text-emerald-800">
+                      <Lock className="size-3.5 shrink-0" /> Pre-drydock plan approved — plan editing is locked. Choose
+                      Revise plan to start a revision; it must be approved again by the Drydock Superintendent or System
+                      Admin before it replaces this approved plan.
                     </div>
                   ) : null}
 
@@ -1215,7 +1230,7 @@ export default async function DrydockPage({
                                   <th className="px-3 py-2">Status</th>
                                   <th className="px-3 py-2 text-right">Estimated</th>
                                   <th className="px-3 py-2 text-right">Actual cost</th>
-                                  {editable ? <th className="py-2 pl-3 text-right">Actions</th> : null}
+                                  {canEditActuals ? <th className="py-2 pl-3 text-right">Actions</th> : null}
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100">
@@ -1274,7 +1289,7 @@ export default async function DrydockPage({
                                           <span className="font-normal text-slate-300">—</span>
                                         )}
                                       </td>
-                                      {editable ? (
+                                      {canEditActuals ? (
                                         <td className="py-3 pl-3">
                                           <JobOrderRowActions
                                             order={orderRows[idx]}
@@ -1283,6 +1298,7 @@ export default async function DrydockPage({
                                             mode="actual"
                                             jobPlannedStart={plannedStartIso}
                                             jobPlannedEnd={plannedEndIso}
+                                            lockStructure={isApproved}
                                             isFirst={idx === 0}
                                             isLast={idx === orders.length - 1}
                                           />
@@ -1331,7 +1347,7 @@ export default async function DrydockPage({
                                       </div>
                                     ) : null}
                                   </td>
-                                  {editable ? <td className="py-2.5" /> : null}
+                                  {canEditActuals ? <td className="py-2.5" /> : null}
                                 </tr>
                               </tfoot>
                             </table>

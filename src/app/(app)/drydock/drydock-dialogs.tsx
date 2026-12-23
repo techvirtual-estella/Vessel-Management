@@ -20,6 +20,7 @@ import {
   reviewDrydockPlanAction,
   saveDrydockAction,
   saveJobOrderAction,
+  startDrydockPlanRevisionAction,
   submitDrydockPlanAction,
 } from "@/actions/drydock";
 import { Field } from "@/components/shared/field";
@@ -98,7 +99,7 @@ export type JobOrderRow = {
 
 export type JobOrderMode = "plan" | "actual";
 
-/** The pre-drydock plan is locked while under review or once released. */
+/** Deleting a drydock job is blocked while its plan is awaiting review, and once released. */
 function jobLocked(job: DrydockJobRow): boolean {
   return job.planStatus === "SUBMITTED" || Boolean(job.releasedAt);
 }
@@ -267,7 +268,11 @@ export function DrydockDialogButton({
                 ? `${job?.vesselName} · ${job?.yard}. The job number stays fixed; changes are written to the audit log.${
                     job?.planStatus === "REVISION_REQUIRED" || job?.planStatus === "REVISED"
                       ? " This plan is under revision: changes are flagged with a revision footprint."
-                      : ""
+                      : job?.planStatus === "APPROVED"
+                        ? " This plan is approved: shipyard, scope, planned dates and notes are locked — use Revise plan to change them. Status and actual dates can be updated now."
+                        : job?.planStatus === "SUBMITTED"
+                          ? " This plan is awaiting review: plan edits are allowed and flagged for the reviewer."
+                          : ""
                   }`
                 : `A new job starts as a Draft pre-drydock plan — add job orders, then submit it for Drydock Superintendent review. The job number (DD-${todayIso().slice(0, 4)}-…) is assigned on save.`}
             </DialogDescription>
@@ -403,7 +408,7 @@ export function DrydockRowActions({
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5">
-      {!jobLocked(job) ? (
+      {!job.releasedAt ? (
         <DrydockDialogButton
           vessels={vessels}
           job={job}
@@ -463,7 +468,11 @@ export function DrydockRowActions({
   );
 }
 
-/** Submit the pre-drydock plan or review it (Drydock Superintendent / System Admin). */
+/**
+ * Submit, revise or review the pre-drydock plan. Anyone with drydock.manage can
+ * submit; an approved plan is revised via Revise plan; review (approve / request
+ * revision) is reserved for the Drydock Superintendent and System Admin.
+ */
 export function PlanWorkflowActions({
   jobId,
   jobNumber,
@@ -480,15 +489,22 @@ export function PlanWorkflowActions({
   canReview: boolean;
 }) {
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviseOpen, setReviseOpen] = useState(false);
   const [comments, setComments] = useState("");
   const { busy, run } = useAction();
 
   const canSubmitNow =
     canManage && (planStatus === "DRAFT" || planStatus === "REVISION_REQUIRED" || planStatus === "REVISED");
   const canReviewNow = canReview && planStatus === "SUBMITTED";
+  const canStartRevision = canManage && planStatus === "APPROVED";
 
   async function onSubmitPlan() {
     await run(() => submitDrydockPlanAction(jobId));
+  }
+
+  async function onStartRevision() {
+    const result = await run(() => startDrydockPlanRevisionAction(jobId));
+    if (result?.ok) setReviseOpen(false);
   }
 
   async function onReview(decision: "approve" | "revise") {
@@ -504,7 +520,7 @@ export function PlanWorkflowActions({
     });
   }
 
-  if (!canSubmitNow && !canReviewNow) return null;
+  if (!canSubmitNow && !canReviewNow && !canStartRevision) return null;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -567,6 +583,32 @@ export function PlanWorkflowActions({
               </DialogFooter>
             </DialogContent>
           </Dialog>
+        </>
+      ) : null}
+      {canStartRevision ? (
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={() => setReviseOpen(true)} disabled={busy}>
+            <Pencil className="size-3.5" /> Revise plan
+          </Button>
+          <AlertDialog open={reviseOpen} onOpenChange={setReviseOpen}>
+            <AlertDialogContent className="sm:max-w-md">
+              <AlertDialogHeader>
+                <AlertDialogTitle>Start a revision — {jobNumber}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  The approved pre-drydock plan becomes editable (job orders and plan details). The revision must be
+                  resubmitted and approved again by the Drydock Superintendent or a System Admin before it replaces the
+                  currently approved plan.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={onStartRevision} disabled={busy}>
+                  {busy ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+                  Start revision
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </>
       ) : null}
     </div>
@@ -884,6 +926,7 @@ export function JobOrderRowActions({
   mode,
   jobPlannedStart = "",
   jobPlannedEnd = "",
+  lockStructure = false,
   isFirst,
   isLast,
 }: {
@@ -893,6 +936,8 @@ export function JobOrderRowActions({
   mode: JobOrderMode;
   jobPlannedStart?: string;
   jobPlannedEnd?: string;
+  /** When true (approved plan), only the actuals dialog is offered — reorder/delete need a revision. */
+  lockStructure?: boolean;
   isFirst: boolean;
   isLast: boolean;
 }) {
@@ -910,30 +955,34 @@ export function JobOrderRowActions({
 
   return (
     <div className="flex items-center justify-end gap-1">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        disabled={busy || isFirst}
-        onClick={() => onMove("up")}
-        title="Move earlier in repair order"
-        aria-label={`Move job order #${order.sequence} ${order.name} up`}
-        className="text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-      >
-        <ArrowUp className="size-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        disabled={busy || isLast}
-        onClick={() => onMove("down")}
-        title="Move later in repair order"
-        aria-label={`Move job order #${order.sequence} ${order.name} down`}
-        className="text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-      >
-        <ArrowDown className="size-3.5" />
-      </Button>
+      {!lockStructure ? (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            disabled={busy || isFirst}
+            onClick={() => onMove("up")}
+            title="Move earlier in repair order"
+            aria-label={`Move job order #${order.sequence} ${order.name} up`}
+            className="text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+          >
+            <ArrowUp className="size-3.5" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            disabled={busy || isLast}
+            onClick={() => onMove("down")}
+            title="Move later in repair order"
+            aria-label={`Move job order #${order.sequence} ${order.name} down`}
+            className="text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+          >
+            <ArrowDown className="size-3.5" />
+          </Button>
+        </>
+      ) : null}
       <JobOrderDialogButton
         jobId={jobId}
         jobNumber={jobNumber}
@@ -945,36 +994,40 @@ export function JobOrderRowActions({
         size="sm"
         label={mode === "plan" ? "Edit" : "Actuals"}
       />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        disabled={busy}
-        onClick={() => setDeleting(true)}
-        aria-label={`Delete job order #${order.sequence} ${order.name}`}
-        title="Delete job order"
-        className="text-slate-500 hover:bg-red-50 hover:text-red-600"
-      >
-        <Trash2 className="size-3.5" />
-      </Button>
-      <AlertDialog open={deleting} onOpenChange={setDeleting}>
-        <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete job order #{order.sequence}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {order.name} — {formatPeso(order.estimatedCost)} estimated
-              {order.actualCost !== null ? ` · ${formatPeso(order.actualCost)} actual` : ""}. The job totals and any
-              linked OPEX Drydock entry are recalculated. This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep job order</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={onDelete}>
-              <Trash2 className="size-4" /> Delete job order
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {!lockStructure ? (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            disabled={busy}
+            onClick={() => setDeleting(true)}
+            aria-label={`Delete job order #${order.sequence} ${order.name}`}
+            title="Delete job order"
+            className="text-slate-500 hover:bg-red-50 hover:text-red-600"
+          >
+            <Trash2 className="size-3.5" />
+          </Button>
+          <AlertDialog open={deleting} onOpenChange={setDeleting}>
+            <AlertDialogContent className="sm:max-w-md">
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete job order #{order.sequence}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {order.name} — {formatPeso(order.estimatedCost)} estimated
+                  {order.actualCost !== null ? ` · ${formatPeso(order.actualCost)} actual` : ""}. The job totals and any
+                  linked OPEX Drydock entry are recalculated. This cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep job order</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={onDelete}>
+                  <Trash2 className="size-4" /> Delete job order
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
+      ) : null}
     </div>
   );
 }
