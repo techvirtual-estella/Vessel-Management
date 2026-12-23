@@ -52,7 +52,7 @@ import {
   JOB_ORDER_STATUSES,
   JOB_ORDER_STATUS_LABELS,
 } from "@/lib/constants";
-import { formatDate, todayIso } from "@/lib/dates";
+import { businessDaysBetween, formatDate, todayIso } from "@/lib/dates";
 import { formatPeso } from "@/lib/format";
 
 export type DrydockVesselOption = { id: string; name: string };
@@ -83,9 +83,14 @@ export type JobOrderRow = {
   sequence: number;
   name: string;
   description: string;
+  contractor: string;
+  startDate: string; // YYYY-MM-DD or "" (inherit the job's window)
+  endDate: string; // YYYY-MM-DD or ""
   status: string;
   estimatedCost: number;
   actualCost: number | null;
+  daysSpent: number | null;
+  percentDone: number;
   notes: string;
   revised: boolean;
 };
@@ -537,13 +542,169 @@ export function PlanWorkflowActions({
   );
 }
 
-/** Add or edit a job order: plan mode edits repair order + estimated cost; actual mode edits status + actual cost. */
+/**
+ * Plan-mode WBS fields: contractor + per-order planned Start/End. Blank dates
+ * inherit the drydock job's planned window; WorkingDays (Mon–Fri) is derived
+ * live from the resolved Start/End so it can never drift.
+ */
+function JobOrderPlanFields({
+  order,
+  defaultSequence,
+  jobPlannedStart,
+  jobPlannedEnd,
+}: {
+  order?: JobOrderRow;
+  defaultSequence: number;
+  jobPlannedStart: string;
+  jobPlannedEnd: string;
+}) {
+  // Mounted inside DialogContent, so state resets fresh every time the dialog opens.
+  const [start, setStart] = useState(order?.startDate || jobPlannedStart || "");
+  const [end, setEnd] = useState(order?.endDate || jobPlannedEnd || "");
+  const reversed = Boolean(start && end && end < start);
+  const outside = Boolean(
+    !reversed &&
+      start &&
+      end &&
+      jobPlannedStart &&
+      jobPlannedEnd &&
+      (start < jobPlannedStart || end > jobPlannedEnd),
+  );
+  const resolvedStart = start || jobPlannedStart;
+  const resolvedEnd = end || jobPlannedEnd;
+  const workingDays = reversed ? null : businessDaysBetween(resolvedStart, resolvedEnd);
+  const windowLabel = jobPlannedStart && jobPlannedEnd ? `${formatDate(jobPlannedStart)} → ${formatDate(jobPlannedEnd)}` : "";
+
+  return (
+    <div className="grid gap-3.5 sm:grid-cols-2">
+      <Field label="Repair order #" htmlFor="jo-sequence" required hint="1 = first item in the repair sequence.">
+        <Input
+          id="jo-sequence"
+          name="sequence"
+          type="number"
+          min="1"
+          max="999"
+          step="1"
+          defaultValue={order?.sequence ?? defaultSequence}
+          required
+        />
+      </Field>
+      <Field label="Estimated cost (₱)" htmlFor="jo-estimated" required>
+        <Input
+          id="jo-estimated"
+          name="estimatedCost"
+          type="number"
+          step="0.01"
+          min="0"
+          defaultValue={order ? order.estimatedCost : ""}
+          placeholder="e.g. 850000.00"
+          required
+        />
+      </Field>
+      <Field label="Job order" htmlFor="jo-name" required className="sm:col-span-2">
+        <Input
+          id="jo-name"
+          name="name"
+          defaultValue={order?.name ?? ""}
+          placeholder="e.g. Hull blasting and painting"
+          maxLength={200}
+          required
+        />
+      </Field>
+      <Field
+        label="Contractor — optional"
+        htmlFor="jo-contractor"
+        className="sm:col-span-2"
+        hint="Shipyard or specialist contractor doing the work; leave blank for yard scope."
+      >
+        <Input
+          id="jo-contractor"
+          name="contractor"
+          defaultValue={order?.contractor ?? ""}
+          placeholder="e.g. Keppel Batangas Shipyard"
+          maxLength={120}
+        />
+      </Field>
+      <Field
+        label="Start date"
+        htmlFor="jo-start"
+        hint={jobPlannedStart ? `Blank = job window start (${formatDate(jobPlannedStart)}).` : "Blank = job window start."}
+      >
+        <Input
+          id="jo-start"
+          name="startDate"
+          type="date"
+          value={start}
+          onChange={(event) => setStart(event.target.value)}
+        />
+      </Field>
+      <Field
+        label="End date"
+        htmlFor="jo-end"
+        hint={jobPlannedEnd ? `Blank = job window end (${formatDate(jobPlannedEnd)}).` : "Blank = job window end."}
+      >
+        <Input
+          id="jo-end"
+          name="endDate"
+          type="date"
+          value={end}
+          onChange={(event) => setEnd(event.target.value)}
+        />
+      </Field>
+      <div className="sm:col-span-2 space-y-1.5">
+        {reversed ? (
+          <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">
+            End date cannot be before the start date.
+          </p>
+        ) : outside ? (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+            Outside the drydock job window{windowLabel ? ` (${windowLabel})` : ""}. The order will still be saved, but
+            it may not fit the job&apos;s schedule.
+          </p>
+        ) : null}
+        <p className="text-[11px] text-slate-500">
+          Working days (Mon–Fri, inclusive):{" "}
+          <span className="font-medium text-slate-700 tabular-nums">{workingDays !== null ? workingDays : "—"}</span>
+          {!start || !end ? " · blank dates follow the job window" : ""}
+        </p>
+      </div>
+      <Field label="Description" htmlFor="jo-description" className="sm:col-span-2">
+        <Textarea
+          id="jo-description"
+          name="description"
+          rows={3}
+          defaultValue={order?.description ?? ""}
+          placeholder="Work details, class requirements, measurement basis…"
+          maxLength={2000}
+        />
+      </Field>
+      <Field label="Notes" htmlFor="jo-notes" className="sm:col-span-2">
+        <Textarea
+          id="jo-notes"
+          name="notes"
+          rows={2}
+          defaultValue={order?.notes ?? ""}
+          placeholder="Yard remarks, warranty notes…"
+          maxLength={1000}
+        />
+      </Field>
+    </div>
+  );
+}
+
+/**
+ * Add or edit a job order (WBS row). Plan mode edits repair order, job,
+ * contractor, planned Start/End and estimated cost; actual mode edits status,
+ * actual cost, days spent and % done.
+ */
 export function JobOrderDialogButton({
   jobId,
   jobNumber,
   mode,
   order,
   defaultSequence = 1,
+  jobPlannedStart = "",
+  jobPlannedEnd = "",
   variant = "outline",
   size = "sm",
   label,
@@ -553,6 +714,8 @@ export function JobOrderDialogButton({
   mode: JobOrderMode;
   order?: JobOrderRow;
   defaultSequence?: number;
+  jobPlannedStart?: string;
+  jobPlannedEnd?: string;
   variant?: "default" | "outline" | "secondary";
   size?: "default" | "sm";
   label?: string;
@@ -572,7 +735,7 @@ export function JobOrderDialogButton({
       ? editing
         ? `Edit job order #${order?.sequence} — ${jobNumber}`
         : `Add job order — ${jobNumber}`
-      : `Actual cost — job order #${order?.sequence} (${jobNumber})`;
+      : `Actuals & progress — job order #${order?.sequence} (${jobNumber})`;
 
   return (
     <>
@@ -586,8 +749,8 @@ export function JobOrderDialogButton({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
               {mode === "plan"
-                ? "Job orders are the planned repair work items, sequenced by repair order. Enter the estimated cost for each item; job totals are summed automatically."
-                : "Record the job order status and actual cost. The summed actual cost across all job orders is auto-posted to OPEX under the Drydock category."}
+                ? "Job orders are the WBS rows of the pre-drydock plan, sequenced by repair order. Enter the contractor, planned dates and estimated cost; WorkingDays is counted automatically (Mon–Fri) and job totals are summed."
+                : "Record the job order status, actual cost, days spent and % done. The summed actual cost across all job orders is auto-posted to OPEX under the Drydock category."}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={onSubmit} className="space-y-4">
@@ -595,68 +758,19 @@ export function JobOrderDialogButton({
             <input type="hidden" name="mode" value={mode} />
             {order ? <input type="hidden" name="id" value={order.id} /> : null}
             {mode === "plan" ? (
-              <div className="grid gap-3.5 sm:grid-cols-2">
-                <Field label="Repair order #" htmlFor="jo-sequence" required hint="1 = first item in the repair sequence.">
-                  <Input
-                    id="jo-sequence"
-                    name="sequence"
-                    type="number"
-                    min="1"
-                    max="999"
-                    step="1"
-                    defaultValue={order?.sequence ?? defaultSequence}
-                    required
-                  />
-                </Field>
-                <Field label="Estimated cost (₱)" htmlFor="jo-estimated" required>
-                  <Input
-                    id="jo-estimated"
-                    name="estimatedCost"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    defaultValue={order ? order.estimatedCost : ""}
-                    placeholder="e.g. 850000.00"
-                    required
-                  />
-                </Field>
-                <Field label="Job order" htmlFor="jo-name" required className="sm:col-span-2">
-                  <Input
-                    id="jo-name"
-                    name="name"
-                    defaultValue={order?.name ?? ""}
-                    placeholder="e.g. Hull blasting and painting"
-                    maxLength={200}
-                    required
-                  />
-                </Field>
-                <Field label="Description" htmlFor="jo-description" className="sm:col-span-2">
-                  <Textarea
-                    id="jo-description"
-                    name="description"
-                    rows={3}
-                    defaultValue={order?.description ?? ""}
-                    placeholder="Work details, class requirements, measurement basis…"
-                    maxLength={2000}
-                  />
-                </Field>
-                <Field label="Notes" htmlFor="jo-notes" className="sm:col-span-2">
-                  <Textarea
-                    id="jo-notes"
-                    name="notes"
-                    rows={2}
-                    defaultValue={order?.notes ?? ""}
-                    placeholder="Yard remarks, warranty notes…"
-                    maxLength={1000}
-                  />
-                </Field>
-              </div>
+              <JobOrderPlanFields
+                order={order}
+                defaultSequence={defaultSequence}
+                jobPlannedStart={jobPlannedStart}
+                jobPlannedEnd={jobPlannedEnd}
+              />
             ) : (
               <div className="space-y-3.5">
                 <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs text-slate-600">
                   <div className="font-medium text-slate-800">{order?.name}</div>
                   <div className="mt-1">
                     Estimated cost: <span className="font-medium text-slate-700 tabular-nums">{formatPeso(order?.estimatedCost ?? 0)}</span>
+                    {order?.contractor ? ` · Contractor: ${order.contractor}` : ""}
                   </div>
                 </div>
                 <div className="grid gap-3.5 sm:grid-cols-2">
@@ -678,6 +792,29 @@ export function JobOrderDialogButton({
                       min="0"
                       defaultValue={order?.actualCost ?? ""}
                       placeholder="e.g. 915000.00"
+                    />
+                  </Field>
+                  <Field label="Days spent — optional" htmlFor="jo-days-spent" hint="Whole days logged against this work item.">
+                    <Input
+                      id="jo-days-spent"
+                      name="daysSpent"
+                      type="number"
+                      step="1"
+                      min="0"
+                      defaultValue={order?.daysSpent ?? ""}
+                      placeholder="e.g. 12"
+                    />
+                  </Field>
+                  <Field label="% Done" htmlFor="jo-percent" required hint="0 to 100.">
+                    <Input
+                      id="jo-percent"
+                      name="percentDone"
+                      type="number"
+                      step="1"
+                      min="0"
+                      max="100"
+                      defaultValue={order?.percentDone ?? 0}
+                      required
                     />
                   </Field>
                 </div>
@@ -714,6 +851,8 @@ export function JobOrderRowActions({
   jobId,
   jobNumber,
   mode,
+  jobPlannedStart = "",
+  jobPlannedEnd = "",
   isFirst,
   isLast,
 }: {
@@ -721,6 +860,8 @@ export function JobOrderRowActions({
   jobId: string;
   jobNumber: string;
   mode: JobOrderMode;
+  jobPlannedStart?: string;
+  jobPlannedEnd?: string;
   isFirst: boolean;
   isLast: boolean;
 }) {
@@ -767,6 +908,8 @@ export function JobOrderRowActions({
         jobNumber={jobNumber}
         mode={mode}
         order={order}
+        jobPlannedStart={jobPlannedStart}
+        jobPlannedEnd={jobPlannedEnd}
         variant="outline"
         size="sm"
         label={mode === "plan" ? "Edit" : "Actuals"}

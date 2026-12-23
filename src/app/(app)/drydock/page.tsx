@@ -28,6 +28,7 @@ import {
   type PlanStatusKey,
 } from "@/lib/constants";
 import {
+  businessDaysBetween,
   currentYear,
   formatDate,
   formatDateTime,
@@ -70,9 +71,14 @@ type OrderRecord = {
   sequence: number;
   name: string;
   description: string | null;
+  contractor: string | null;
+  startDate: Date | null;
+  endDate: Date | null;
   status: string;
   estimatedCost: Numeric;
   actualCost: Numeric | null;
+  daysSpent: number | null;
+  percentDone: number;
   notes: string | null;
   revisedAt: Date | null;
   createdAt: Date;
@@ -163,12 +169,100 @@ function toOrderRow(order: OrderRecord): JobOrderRow {
     sequence: order.sequence,
     name: order.name,
     description: order.description ?? "",
+    contractor: order.contractor ?? "",
+    startDate: order.startDate ? toIsoDate(order.startDate) : "",
+    endDate: order.endDate ? toIsoDate(order.endDate) : "",
     status: order.status,
     estimatedCost: toNumber(order.estimatedCost),
     actualCost: order.actualCost !== null ? toNumber(order.actualCost) : null,
+    daysSpent: order.daysSpent,
+    percentDone: order.percentDone,
     notes: order.notes ?? "",
     revised: Boolean(order.revisedAt),
   };
+}
+
+/** WBS "Job" cell: repair item name, revision tag, description and folded notes. */
+function OrderJobCell({ order }: { order: OrderRecord }) {
+  return (
+    <td className="px-3 py-3">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-1.5 text-[13px] font-medium",
+          order.revisedAt ? "text-amber-900" : "text-slate-800",
+        )}
+      >
+        {order.name}
+        {order.revisedAt ? (
+          <span
+            className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-amber-800 uppercase"
+            title={`Changed during revision · ${formatDateTime(order.revisedAt)}`}
+          >
+            rev
+          </span>
+        ) : null}
+      </div>
+      {order.description ? (
+        <p className="mt-0.5 line-clamp-2 max-w-[320px] text-xs leading-relaxed text-slate-500" title={order.description}>
+          {order.description}
+        </p>
+      ) : null}
+      {order.notes ? (
+        <p className="mt-0.5 line-clamp-2 max-w-[320px] text-[11px] leading-relaxed text-slate-400" title={order.notes}>
+          Notes: {order.notes}
+        </p>
+      ) : null}
+    </td>
+  );
+}
+
+function OrderContractorCell({ contractor }: { contractor: string | null }) {
+  return (
+    <td className="px-3 py-3 text-[13px] whitespace-nowrap text-slate-700">
+      {contractor ? contractor : <span className="text-slate-300">—</span>}
+    </td>
+  );
+}
+
+/** WBS Start / End / WorkingDays cells. Blank order dates inherit the job window (muted text). */
+function WbsDateCells({
+  startIso,
+  endIso,
+  startInherited,
+  endInherited,
+}: {
+  startIso: string;
+  endIso: string;
+  startInherited: boolean;
+  endInherited: boolean;
+}) {
+  const workingDays = businessDaysBetween(startIso, endIso);
+  const inheritTitle = "Inherits the drydock job's window";
+  return (
+    <>
+      <td
+        className={cn(
+          "px-3 py-3 text-[13px] whitespace-nowrap tabular-nums",
+          startInherited ? "text-slate-400" : "text-slate-700",
+        )}
+        title={startInherited ? inheritTitle : undefined}
+      >
+        {startIso ? formatDate(startIso) : "—"}
+      </td>
+      <td
+        className={cn(
+          "px-3 py-3 text-[13px] whitespace-nowrap tabular-nums",
+          endInherited ? "text-slate-400" : "text-slate-700",
+        )}
+        title={endInherited ? inheritTitle : undefined}
+      >
+        {endIso ? formatDate(endIso) : "—"}
+      </td>
+      <td className="px-3 py-3 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+        {workingDays !== null ? workingDays : "—"}
+      </td>
+    </>
+  );
 }
 
 function jobSpan(job: {
@@ -262,9 +356,14 @@ export default async function DrydockPage({
             sequence: true,
             name: true,
             description: true,
+            contractor: true,
+            startDate: true,
+            endDate: true,
             status: true,
             estimatedCost: true,
             actualCost: true,
+            daysSpent: true,
+            percentDone: true,
             notes: true,
             revisedAt: true,
             createdAt: true,
@@ -783,6 +882,19 @@ export default async function DrydockPage({
               const planHint = PLAN_HINTS[job.planStatus] ?? "";
               const revised = Boolean(job.revisedAt);
               const variance = actTotal !== null ? actTotal - estTotal : null;
+              // WBS windows: per-order dates fall back to the job's window when blank.
+              const plannedStartIso = toIsoDate(job.plannedStartDate);
+              const plannedEndIso = toIsoDate(job.plannedEndDate);
+              const actualStartIso = job.actualStartDate ? toIsoDate(job.actualStartDate) : "";
+              const actualEndIso = job.actualEndDate ? toIsoDate(job.actualEndDate) : "";
+              const activeOrders = orders.filter((o) => o.status !== "CANCELLED");
+              const daysSpentTotal = activeOrders.some((o) => o.daysSpent !== null)
+                ? activeOrders.reduce((sum, o) => sum + (o.daysSpent ?? 0), 0)
+                : null;
+              const avgPercentDone =
+                activeOrders.length > 0
+                  ? Math.round(activeOrders.reduce((sum, o) => sum + o.percentDone, 0) / activeOrders.length)
+                  : null;
 
               return (
                 <section
@@ -918,7 +1030,8 @@ export default async function DrydockPage({
                           <h3 className="text-sm font-semibold text-slate-900">
                             Pre-drydock plan — job orders{" "}
                             <span className="ml-1 text-xs font-normal text-slate-500">
-                              estimated cost per job order · sequenced by repair order
+                              WBS view · contractor, planned dates, auto Mon–Fri WorkingDays, estimated cost per job
+                              order
                             </span>
                           </h3>
                           {editable ? (
@@ -927,6 +1040,8 @@ export default async function DrydockPage({
                               jobNumber={job.jobNumber}
                               mode="plan"
                               defaultSequence={orders.length + 1}
+                              jobPlannedStart={plannedStartIso}
+                              jobPlannedEnd={plannedEndIso}
                               variant="outline"
                               size="sm"
                               label="Add job order"
@@ -940,85 +1055,69 @@ export default async function DrydockPage({
                           </div>
                         ) : (
                           <div className="overflow-x-auto">
-                            <table className="w-full min-w-[760px] text-sm">
+                            <table className="w-full min-w-[1040px] text-sm">
                               <thead>
                                 <tr className="border-b border-slate-200 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                                   <th className="py-2 pr-3">#</th>
-                                  <th className="px-3 py-2">Job order</th>
-                                  <th className="px-3 py-2">Status</th>
+                                  <th className="px-3 py-2">Job</th>
+                                  <th className="px-3 py-2">Contractor</th>
+                                  <th className="px-3 py-2">Start</th>
+                                  <th className="px-3 py-2">End</th>
+                                  <th
+                                    className="px-3 py-2 text-right"
+                                    title="Business days (Mon–Fri), inclusive, counted automatically from Start and End"
+                                  >
+                                    WorkingDays
+                                  </th>
                                   <th className="px-3 py-2 text-right">Estimated cost</th>
-                                  <th className="px-3 py-2">Notes</th>
+                                  <th className="px-3 py-2">Status</th>
                                   {editable ? <th className="py-2 pl-3 text-right">Actions</th> : null}
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100">
-                                {orders.map((o, idx) => (
-                                  <tr
-                                    key={o.id}
-                                    className={cn("align-top", o.revisedAt && "bg-amber-50/70")}
-                                  >
-                                    <td className="py-3 pr-3 font-mono text-xs font-semibold text-slate-500 tabular-nums">
-                                      {o.sequence}
-                                    </td>
-                                    <td className="px-3 py-3">
-                                      <div
-                                        className={cn(
-                                          "flex flex-wrap items-center gap-1.5 text-[13px] font-medium",
-                                          o.revisedAt ? "text-amber-900" : "text-slate-800",
-                                        )}
-                                      >
-                                        {o.name}
-                                        {o.revisedAt ? (
-                                          <span
-                                            className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-amber-800 uppercase"
-                                            title={`Changed during revision · ${formatDateTime(o.revisedAt)}`}
-                                          >
-                                            rev
-                                          </span>
-                                        ) : null}
-                                      </div>
-                                      {o.description ? (
-                                        <p
-                                          className="mt-0.5 line-clamp-2 max-w-[420px] text-xs leading-relaxed text-slate-500"
-                                          title={o.description}
-                                        >
-                                          {o.description}
-                                        </p>
-                                      ) : null}
-                                    </td>
-                                    <td className="px-3 py-3 whitespace-nowrap">
-                                      <JobOrderStatusBadge status={o.status} />
-                                    </td>
-                                    <td className="px-3 py-3 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
-                                      {formatPeso(o.estimatedCost)}
-                                    </td>
-                                    <td className="max-w-[190px] px-3 py-3 text-xs text-slate-500">
-                                      {o.notes ? (
-                                        <span className="line-clamp-2" title={o.notes}>
-                                          {o.notes}
-                                        </span>
-                                      ) : (
-                                        <span className="text-slate-300">—</span>
-                                      )}
-                                    </td>
-                                    {editable ? (
-                                      <td className="py-3 pl-3">
-                                        <JobOrderRowActions
-                                          order={orderRows[idx]}
-                                          jobId={job.id}
-                                          jobNumber={job.jobNumber}
-                                          mode="plan"
-                                          isFirst={idx === 0}
-                                          isLast={idx === orders.length - 1}
-                                        />
+                                {orders.map((o, idx) => {
+                                  const ownStart = o.startDate ? toIsoDate(o.startDate) : "";
+                                  const ownEnd = o.endDate ? toIsoDate(o.endDate) : "";
+                                  return (
+                                    <tr key={o.id} className={cn("align-top", o.revisedAt && "bg-amber-50/70")}>
+                                      <td className="py-3 pr-3 font-mono text-xs font-semibold text-slate-500 tabular-nums">
+                                        {o.sequence}
                                       </td>
-                                    ) : null}
-                                  </tr>
-                                ))}
+                                      <OrderJobCell order={o} />
+                                      <OrderContractorCell contractor={o.contractor} />
+                                      <WbsDateCells
+                                        startIso={ownStart || plannedStartIso}
+                                        endIso={ownEnd || plannedEndIso}
+                                        startInherited={!ownStart}
+                                        endInherited={!ownEnd}
+                                      />
+                                      <td className="px-3 py-3 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                        {formatPeso(o.estimatedCost)}
+                                      </td>
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <JobOrderStatusBadge status={o.status} />
+                                      </td>
+                                      {editable ? (
+                                        <td className="py-3 pl-3">
+                                          <JobOrderRowActions
+                                            order={orderRows[idx]}
+                                            jobId={job.id}
+                                            jobNumber={job.jobNumber}
+                                            mode="plan"
+                                            jobPlannedStart={plannedStartIso}
+                                            jobPlannedEnd={plannedEndIso}
+                                            isFirst={idx === 0}
+                                            isLast={idx === orders.length - 1}
+                                          />
+                                        </td>
+                                      ) : null}
+                                    </tr>
+                                  );
+                                })}
                               </tbody>
                               <tfoot>
                                 <tr className="border-t border-slate-200 bg-slate-50/70">
-                                  <td colSpan={3} className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
+                                  <td colSpan={6} className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
                                     Estimated total — {orders.length} job order{orders.length === 1 ? "" : "s"}
                                   </td>
                                   <td className="px-3 py-2.5 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
@@ -1037,7 +1136,8 @@ export default async function DrydockPage({
                           <h3 className="text-sm font-semibold text-slate-900">
                             Actual drydock chart — job orders{" "}
                             <span className="ml-1 text-xs font-normal text-slate-500">
-                              actual cost per job order · auto-posted to OPEX as a Drydock entry
+                              WBS progress view · days spent &amp; % done tracked per job order · actual cost
+                              auto-posted to OPEX as a Drydock entry
                             </span>
                           </h3>
                         </div>
@@ -1048,92 +1148,122 @@ export default async function DrydockPage({
                           </div>
                         ) : (
                           <div className="overflow-x-auto">
-                            <table className="w-full min-w-[860px] text-sm">
+                            <table className="w-full min-w-[1240px] text-sm">
                               <thead>
                                 <tr className="border-b border-slate-200 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                                   <th className="py-2 pr-3">#</th>
-                                  <th className="px-3 py-2">Job order</th>
+                                  <th className="px-3 py-2">Job</th>
+                                  <th className="px-3 py-2">Contractor</th>
+                                  <th className="px-3 py-2">Start</th>
+                                  <th className="px-3 py-2">End</th>
+                                  <th
+                                    className="px-3 py-2 text-right"
+                                    title="Business days (Mon–Fri), inclusive, counted automatically from Start and End"
+                                  >
+                                    WorkingDays
+                                  </th>
+                                  <th className="px-3 py-2 text-right">Days Spent</th>
+                                  <th className="px-3 py-2 text-right">% Done</th>
                                   <th className="px-3 py-2">Status</th>
                                   <th className="px-3 py-2 text-right">Estimated</th>
                                   <th className="px-3 py-2 text-right">Actual cost</th>
-                                  <th className="px-3 py-2">Notes</th>
                                   {editable ? <th className="py-2 pl-3 text-right">Actions</th> : null}
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100">
-                                {orders.map((o, idx) => (
-                                  <tr key={o.id} className={cn("align-top", o.revisedAt && "bg-amber-50/70")}>
-                                    <td className="py-3 pr-3 font-mono text-xs font-semibold text-slate-500 tabular-nums">
-                                      {o.sequence}
-                                    </td>
-                                    <td className="px-3 py-3">
-                                      <div
-                                        className={cn(
-                                          "flex flex-wrap items-center gap-1.5 text-[13px] font-medium",
-                                          o.revisedAt ? "text-amber-900" : "text-slate-800",
-                                        )}
-                                      >
-                                        {o.name}
-                                        {o.revisedAt ? (
-                                          <span
-                                            className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-amber-800 uppercase"
-                                            title={`Changed during revision · ${formatDateTime(o.revisedAt)}`}
-                                          >
-                                            rev
-                                          </span>
-                                        ) : null}
-                                      </div>
-                                      {o.description ? (
-                                        <p
-                                          className="mt-0.5 line-clamp-2 max-w-[380px] text-xs leading-relaxed text-slate-500"
-                                          title={o.description}
-                                        >
-                                          {o.description}
-                                        </p>
-                                      ) : null}
-                                    </td>
-                                    <td className="px-3 py-3 whitespace-nowrap">
-                                      <JobOrderStatusBadge status={o.status} />
-                                    </td>
-                                    <td className="px-3 py-3 text-right text-xs whitespace-nowrap text-slate-500 tabular-nums">
-                                      {formatPeso(o.estimatedCost)}
-                                    </td>
-                                    <td className="px-3 py-3 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
-                                      {o.actualCost !== null ? (
-                                        formatPeso(o.actualCost)
-                                      ) : (
-                                        <span className="font-normal text-slate-300">—</span>
-                                      )}
-                                    </td>
-                                    <td className="max-w-[190px] px-3 py-3 text-xs text-slate-500">
-                                      {o.notes ? (
-                                        <span className="line-clamp-2" title={o.notes}>
-                                          {o.notes}
-                                        </span>
-                                      ) : (
-                                        <span className="text-slate-300">—</span>
-                                      )}
-                                    </td>
-                                    {editable ? (
-                                      <td className="py-3 pl-3">
-                                        <JobOrderRowActions
-                                          order={orderRows[idx]}
-                                          jobId={job.id}
-                                          jobNumber={job.jobNumber}
-                                          mode="actual"
-                                          isFirst={idx === 0}
-                                          isLast={idx === orders.length - 1}
-                                        />
+                                {orders.map((o, idx) => {
+                                  const ownStart = o.startDate ? toIsoDate(o.startDate) : "";
+                                  const ownEnd = o.endDate ? toIsoDate(o.endDate) : "";
+                                  const startIso = ownStart || actualStartIso || plannedStartIso;
+                                  const endIso = ownEnd || actualEndIso || plannedEndIso;
+                                  const pct = Math.min(100, Math.max(0, o.percentDone));
+                                  return (
+                                    <tr key={o.id} className={cn("align-top", o.revisedAt && "bg-amber-50/70")}>
+                                      <td className="py-3 pr-3 font-mono text-xs font-semibold text-slate-500 tabular-nums">
+                                        {o.sequence}
                                       </td>
-                                    ) : null}
-                                  </tr>
-                                ))}
+                                      <OrderJobCell order={o} />
+                                      <OrderContractorCell contractor={o.contractor} />
+                                      <WbsDateCells
+                                        startIso={startIso}
+                                        endIso={endIso}
+                                        startInherited={!ownStart}
+                                        endInherited={!ownEnd}
+                                      />
+                                      <td className="px-3 py-3 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                        {o.daysSpent !== null ? (
+                                          o.daysSpent
+                                        ) : (
+                                          <span className="text-slate-300">—</span>
+                                        )}
+                                      </td>
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <div className="flex items-center justify-end gap-1.5">
+                                          <span className="h-1 w-12 overflow-hidden rounded-full bg-slate-200">
+                                            <span
+                                              className={cn(
+                                                "block h-full rounded-full",
+                                                pct >= 100 ? "bg-emerald-500" : "bg-teal-600",
+                                              )}
+                                              style={{ width: `${pct}%` }}
+                                            />
+                                          </span>
+                                          <span className="w-9 text-right text-[13px] text-slate-700 tabular-nums">
+                                            {pct}%
+                                          </span>
+                                        </div>
+                                      </td>
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <JobOrderStatusBadge status={o.status} />
+                                      </td>
+                                      <td className="px-3 py-3 text-right text-xs whitespace-nowrap text-slate-500 tabular-nums">
+                                        {formatPeso(o.estimatedCost)}
+                                      </td>
+                                      <td className="px-3 py-3 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                                        {o.actualCost !== null ? (
+                                          formatPeso(o.actualCost)
+                                        ) : (
+                                          <span className="font-normal text-slate-300">—</span>
+                                        )}
+                                      </td>
+                                      {editable ? (
+                                        <td className="py-3 pl-3">
+                                          <JobOrderRowActions
+                                            order={orderRows[idx]}
+                                            jobId={job.id}
+                                            jobNumber={job.jobNumber}
+                                            mode="actual"
+                                            jobPlannedStart={plannedStartIso}
+                                            jobPlannedEnd={plannedEndIso}
+                                            isFirst={idx === 0}
+                                            isLast={idx === orders.length - 1}
+                                          />
+                                        </td>
+                                      ) : null}
+                                    </tr>
+                                  );
+                                })}
                               </tbody>
                               <tfoot>
                                 <tr className="border-t border-slate-200 bg-slate-50/70">
-                                  <td colSpan={3} className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
+                                  <td colSpan={6} className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
                                     Job totals — {orders.length} job order{orders.length === 1 ? "" : "s"}
                                   </td>
+                                  <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                    {daysSpentTotal !== null ? (
+                                      daysSpentTotal
+                                    ) : (
+                                      <span className="text-slate-300">—</span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                    {avgPercentDone !== null ? (
+                                      `${avgPercentDone}%`
+                                    ) : (
+                                      <span className="text-slate-300">—</span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2.5" />
                                   <td className="px-3 py-2.5 text-right text-xs whitespace-nowrap text-slate-600 tabular-nums">
                                     {formatPeso(estTotal)}
                                   </td>
@@ -1153,7 +1283,7 @@ export default async function DrydockPage({
                                       </div>
                                     ) : null}
                                   </td>
-                                  <td colSpan={editable ? 2 : 1} className="py-2.5" />
+                                  {editable ? <td className="py-2.5" /> : null}
                                 </tr>
                               </tfoot>
                             </table>

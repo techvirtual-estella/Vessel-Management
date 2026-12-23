@@ -519,6 +519,26 @@ function parseJobOrderPlan(fd: FormData) {
     throw new ActionError("Enter an estimated cost for the job order (zero is allowed).");
   }
 
+  const contractor = fdOptionalString(fd, "contractor");
+  if (contractor && contractor.length > 120) {
+    throw new ActionError("Contractor name is too long (max 120 characters).");
+  }
+
+  // Per-order planned window; both blank means the order inherits the job's planned window.
+  const startRaw = fdString(fd, "startDate");
+  const endRaw = fdString(fd, "endDate");
+  if ((startRaw && !isValidDateOnly(startRaw)) || (endRaw && !isValidDateOnly(endRaw))) {
+    throw new ActionError("Enter valid start and end dates for the job order.");
+  }
+  if (Boolean(startRaw) !== Boolean(endRaw)) {
+    throw new ActionError(
+      "Enter both the start and end date for the job order, or leave both blank to use the drydock job's window.",
+    );
+  }
+  if (startRaw && endRaw && endRaw < startRaw) {
+    throw new ActionError("Job order end date cannot be before its start date.");
+  }
+
   const description = fdOptionalString(fd, "description");
   if (description && description.length > 2000) {
     throw new ActionError("Job order description is too long (max 2000 characters).");
@@ -530,6 +550,9 @@ function parseJobOrderPlan(fd: FormData) {
     name,
     sequence,
     estimatedCost: Math.round(estimatedCost * 100) / 100,
+    contractor,
+    startDate: startRaw ? parseDateOnly(startRaw) : null,
+    endDate: endRaw ? parseDateOnly(endRaw) : null,
     description,
     notes,
   };
@@ -542,12 +565,26 @@ function parseJobOrderActual(fd: FormData) {
 
   const actualRaw = fdNumber(fd, "actualCost");
   if (actualRaw !== null && actualRaw < 0) throw new ActionError("Actual cost cannot be negative.");
+
+  // Progress tracking: manual entry in the actual drydock chart.
+  const daysSpentRaw = fdNumber(fd, "daysSpent");
+  if (daysSpentRaw !== null && (!Number.isInteger(daysSpentRaw) || daysSpentRaw < 0 || daysSpentRaw > 3650)) {
+    throw new ActionError("Enter days spent as a whole number (0 or higher).");
+  }
+  const percentRaw = fdNumber(fd, "percentDone");
+  const percentDone = percentRaw === null ? 0 : percentRaw;
+  if (!Number.isInteger(percentDone) || percentDone < 0 || percentDone > 100) {
+    throw new ActionError("Enter % done as a whole number from 0 to 100.");
+  }
+
   const notes = fdOptionalString(fd, "notes");
   if (notes && notes.length > 1000) throw new ActionError("Notes are too long (max 1000 characters).");
 
   return {
     status,
     actualCost: actualRaw === null ? null : Math.round(actualRaw * 100) / 100,
+    daysSpent: daysSpentRaw,
+    percentDone,
     notes,
   };
 }
@@ -646,7 +683,13 @@ export async function saveJobOrderAction(fd: FormData): Promise<ActionResult<{ i
     await prisma.$transaction(async (tx) => {
       await tx.jobOrder.update({
         where: { id: orderId },
-        data: { status: parsed.status, actualCost: parsed.actualCost, notes: parsed.notes },
+        data: {
+          status: parsed.status,
+          actualCost: parsed.actualCost,
+          daysSpent: parsed.daysSpent,
+          percentDone: parsed.percentDone,
+          notes: parsed.notes,
+        },
       });
       const opexLogId = await syncDrydockOpex(
         tx,
@@ -675,7 +718,7 @@ export async function saveJobOrderAction(fd: FormData): Promise<ActionResult<{ i
       recordId: orderId,
       summary: `Updated job order #${existing.sequence} ${existing.name} on ${job.jobNumber} (${job.vessel.name}) — ${JOB_ORDER_STATUS_LABELS[parsed.status]}${
         parsed.actualCost !== null ? `, actual ${formatPeso(parsed.actualCost)}` : ""
-      }`,
+      }, ${parsed.percentDone}% done${parsed.daysSpent !== null ? `, ${parsed.daysSpent} day(s) spent` : ""}`,
     });
     revalidatePath("/", "layout");
     return { message: `Job order updated on ${job.jobNumber}.`, data: { id: orderId } };

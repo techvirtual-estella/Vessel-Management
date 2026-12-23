@@ -11,6 +11,12 @@ import { formatNumber } from "@/lib/format";
 export type HistoryPdfOrder = {
   sequence: number;
   name: string;
+  contractor: string;
+  start: string;
+  end: string;
+  workingDays: number | null;
+  daysSpent: number | null;
+  percentDone: number;
   statusLabel: string;
   estimatedCost: number;
   actualCost: number | null;
@@ -256,30 +262,74 @@ export function HistoryPdfButton({
         }
         cursorY += 6;
 
+        // WBS breakdown: one row per job order with contractor, planned window,
+        // auto Mon–Fri working days and progress tracking.
+        const orderDaysSum = job.orders.reduce((sum, o) => sum + (o.daysSpent ?? 0), 0);
+        const hasOrderDays = job.orders.some((o) => o.daysSpent !== null);
+
         autoTable(doc, {
           startY: cursorY,
-          head: [["#", "Job order", "Status", "Estimated (PHP)", "Actual (PHP)", "Notes"]],
+          head: [
+            [
+              "#",
+              "Job order",
+              "Contractor",
+              "Start",
+              "End",
+              "WD",
+              "Days",
+              "%",
+              "Status",
+              "Estimated (PHP)",
+              "Actual (PHP)",
+            ],
+          ],
           body:
             job.orders.length > 0
               ? job.orders.map((o) => [
                   String(o.sequence),
-                  o.name,
+                  o.notes ? `${o.name}\n${o.notes}` : o.name,
+                  o.contractor || "—",
+                  o.start || "—",
+                  o.end || "—",
+                  o.workingDays !== null ? String(o.workingDays) : "—",
+                  o.daysSpent !== null ? String(o.daysSpent) : "—",
+                  `${o.percentDone}%`,
                   o.statusLabel,
                   money(o.estimatedCost),
                   money(o.actualCost),
-                  o.notes || "—",
                 ])
-              : [["—", "No job orders on record", "", "", "", ""]],
-          foot: [["", "Job total", "", money(job.estimatedTotal), money(job.actualTotal), ""]],
-          styles: { fontSize: 7.5, cellPadding: 4.5, overflow: "linebreak", textColor: [30, 41, 59] },
-          headStyles: { fillColor: [30, 58, 95], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.5 },
-          footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold", fontSize: 7.5 },
+              : [["—", "No job orders on record", "", "", "", "", "", "", "", "", ""]],
+          foot: [
+            [
+              "",
+              "Job total",
+              "",
+              "",
+              "",
+              "",
+              hasOrderDays ? String(orderDaysSum) : "—",
+              "",
+              "",
+              money(job.estimatedTotal),
+              money(job.actualTotal),
+            ],
+          ],
+          styles: { fontSize: 6.5, cellPadding: 3, overflow: "linebreak", textColor: [30, 41, 59] },
+          headStyles: { fillColor: [30, 58, 95], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 6.5 },
+          footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold", fontSize: 6.5 },
           alternateRowStyles: { fillColor: [248, 250, 252] },
           columnStyles: {
-            0: { cellWidth: 22 },
-            2: { cellWidth: 58 },
-            3: { halign: "right", cellWidth: 74 },
-            4: { halign: "right", cellWidth: 74 },
+            0: { cellWidth: 14 },
+            2: { cellWidth: 70 },
+            3: { cellWidth: 46 },
+            4: { cellWidth: 46 },
+            5: { cellWidth: 20, halign: "right" },
+            6: { cellWidth: 24, halign: "right" },
+            7: { cellWidth: 24, halign: "right" },
+            8: { cellWidth: 46 },
+            9: { halign: "right", cellWidth: 56 },
+            10: { halign: "right", cellWidth: 56 },
           },
           margin: { left: margin, right: margin, bottom: 46 },
         });

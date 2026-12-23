@@ -504,9 +504,16 @@ model JobOrder {
   sequence      Int            @default(1)
   name          String
   description   String?
+  contractor    String?
+  // Planned Start/End for the work item; blank means inherit the drydock job window.
+  startDate     DateTime?      @db.Date
+  endDate       DateTime?      @db.Date
   status        JobOrderStatus @default(PLANNED)
   estimatedCost Decimal        @default(0) @db.Decimal(12, 2)
   actualCost    Decimal?       @db.Decimal(12, 2)
+  // Progress tracking entered in the actual drydock chart (WorkingDays is derived from Start/End).
+  daysSpent     Int?
+  percentDone   Int            @default(0)
   notes         String?
   revisedAt     DateTime?
   createdAt     DateTime       @default(now())

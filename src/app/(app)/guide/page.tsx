@@ -147,10 +147,10 @@ const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
     steps: [
       "Open Drydock for the month overview (planned light bars vs. actual solid bars), then select a vessel to open its full-year week/day grid; weeks start on Monday and day cells show the day plus weekday letter (e.g. 23 W).",
       "Schedule drydock creates a new job as a Draft pre-drydock plan. Every vessel has a Pre-drydock plan / Actual drydock toggle at the top of its drill-down.",
-      "In the Pre-drydock plan view, add job orders (planned repair work items) in repair order with an estimated cost each. Job estimated and actual totals are summed automatically from the job orders.",
+      "In the Pre-drydock plan view, add job orders (planned repair work items) in repair order with an estimated cost each. The table is a WBS view: Job, Contractor, Start, End, WorkingDays, Estimated cost and Status. Each job order can carry its own contractor and planned Start/End (blank dates follow the job's window); WorkingDays is auto-counted as Monday–Friday business days (inclusive) and is never stored. Job estimated and actual totals are summed automatically from the job orders.",
       "Submit the plan for Drydock Superintendent review. The Drydock Superintendent (Technical Superintendent) or a System Admin approves it or requests a revision with comments; edited items get a subtle amber highlight and a \"rev\" tag, and the header shows \"Revised by …\".",
       "Only a Fleet Manager or System Admin can set a job In Progress (moving the vessel to Drydock status). Completing, cancelling or deleting the last active job returns the vessel to In Service.",
-      "In the Actual drydock view, record each job order's status and actual cost. A positive summed actual total is auto-posted to OPEX & Fuel as a Drydock entry and kept in sync on edit/delete.",
+      "In the Actual drydock view, record each job order's status, actual cost, Days Spent and % Done (entered by hand; % Done shows a small progress bar). A positive summed actual total is auto-posted to OPEX & Fuel as a Drydock entry and kept in sync on edit/delete. The WBS columns and progress also appear in the Drydock History breakdown and the per-vessel PDF export.",
       "Once a job is Completed, use Release Vessel to archive it in Drydock History (/drydock/history) — grouped by vessel with a full job-order breakdown and a per-vessel PDF executive report.",
       "Use the year, vessel and status filters; System Admins can access every drydock, job-order, review and release action.",
     ],

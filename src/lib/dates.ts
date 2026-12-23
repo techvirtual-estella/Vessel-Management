@@ -168,6 +168,26 @@ export function mondayIndex(value: Date | string): number {
   return (d.getUTCDay() + 6) % 7;
 }
 
+/**
+ * Inclusive count of Monday–Friday working days between two date-only values
+ * (Philippines standard work week). Returns null when either date is missing
+ * or invalid, or when the end date falls before the start date.
+ */
+export function businessDaysBetween(
+  startIso: string | null | undefined,
+  endIso: string | null | undefined,
+): number | null {
+  if (!startIso || !endIso) return null;
+  if (!isValidDateOnly(startIso) || !isValidDateOnly(endIso)) return null;
+  if (endIso < startIso) return null;
+  let count = 0;
+  const endMs = parseDateOnly(endIso).getTime();
+  for (let ms = parseDateOnly(startIso).getTime(); ms <= endMs; ms += 86_400_000) {
+    if (mondayIndex(new Date(ms)) < 5) count++;
+  }
+  return count;
+}
+
 /** Monday on or before the given date (UTC midnight). Weeks start on Monday (Philippines standard). */
 export function startOfWeekMonday(value: Date | string): Date {
   const d = typeof value === "string" ? parseDateOnly(value) : new Date(value.getTime());

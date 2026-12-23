@@ -11,7 +11,7 @@ import {
   type JobOrderStatusKey,
   type PlanStatusKey,
 } from "@/lib/constants";
-import { APP_TZ, currentYear, formatDate, formatDateTime, toIsoDate } from "@/lib/dates";
+import { APP_TZ, businessDaysBetween, currentYear, formatDate, formatDateTime, toIsoDate } from "@/lib/dates";
 import { formatPeso, formatPesoCompact, toNumber } from "@/lib/format";
 import { DrydockStatusBadge, JobOrderStatusBadge, Pill, PlanStatusBadge, VesselStatusBadge } from "@/components/shared/badges";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -32,9 +32,14 @@ type HistoryOrder = {
   id: string;
   sequence: number;
   name: string;
+  contractor: string | null;
+  startDate: Date | null;
+  endDate: Date | null;
   status: string;
   estimatedCost: Numeric;
   actualCost: Numeric | null;
+  daysSpent: number | null;
+  percentDone: number;
   notes: string | null;
 };
 
@@ -387,14 +392,24 @@ export default async function DrydockHistoryPage({
                 notes: job.notes ?? "",
                 estimatedTotal: est,
                 actualTotal: act,
-                orders: job.jobOrders.map((o) => ({
-                  sequence: o.sequence,
-                  name: o.name,
-                  statusLabel: JOB_ORDER_STATUS_LABELS[o.status as JobOrderStatusKey] ?? o.status,
-                  estimatedCost: toNumber(o.estimatedCost),
-                  actualCost: o.actualCost !== null ? toNumber(o.actualCost) : null,
-                  notes: o.notes ?? "",
-                })),
+                orders: job.jobOrders.map((o) => {
+                  const startIso = toIsoDate(o.startDate ?? job.actualStartDate ?? job.plannedStartDate);
+                  const endIso = toIsoDate(o.endDate ?? job.actualEndDate ?? job.plannedEndDate);
+                  return {
+                    sequence: o.sequence,
+                    name: o.name,
+                    contractor: o.contractor ?? "",
+                    start: startIso,
+                    end: endIso,
+                    workingDays: businessDaysBetween(startIso, endIso),
+                    daysSpent: o.daysSpent,
+                    percentDone: o.percentDone,
+                    statusLabel: JOB_ORDER_STATUS_LABELS[o.status as JobOrderStatusKey] ?? o.status,
+                    estimatedCost: toNumber(o.estimatedCost),
+                    actualCost: o.actualCost !== null ? toNumber(o.actualCost) : null,
+                    notes: o.notes ?? "",
+                  };
+                }),
               };
             }),
           };
@@ -450,6 +465,15 @@ export default async function DrydockHistoryPage({
                   const act = actualOf(job);
                   const variance = act !== null ? act - est : null;
                   const days = durationDays(job);
+                  // WBS footer totals across non-cancelled job orders.
+                  const activeOrders = job.jobOrders.filter((o) => o.status !== "CANCELLED");
+                  const orderDaysTotal = activeOrders.some((o) => o.daysSpent !== null)
+                    ? activeOrders.reduce((sum, o) => sum + (o.daysSpent ?? 0), 0)
+                    : null;
+                  const orderAvgPct =
+                    activeOrders.length > 0
+                      ? Math.round(activeOrders.reduce((sum, o) => sum + o.percentDone, 0) / activeOrders.length)
+                      : null;
                   return (
                     <article key={job.id} className="px-5 py-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -526,22 +550,32 @@ export default async function DrydockHistoryPage({
                       </div>
 
                       <div className="mt-3 overflow-x-auto">
-                        <table className="w-full min-w-[820px] text-sm">
+                        <table className="w-full min-w-[1220px] text-sm">
                           <thead>
                             <tr className="border-b border-slate-200 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                               <th className="py-2 pr-3">#</th>
-                              <th className="px-3 py-2">Job order</th>
+                              <th className="px-3 py-2">Job</th>
+                              <th className="px-3 py-2">Contractor</th>
+                              <th className="px-3 py-2">Start</th>
+                              <th className="px-3 py-2">End</th>
+                              <th
+                                className="px-3 py-2 text-right"
+                                title="Business days (Mon–Fri), inclusive, counted from Start and End"
+                              >
+                                WorkingDays
+                              </th>
+                              <th className="px-3 py-2 text-right">Days Spent</th>
+                              <th className="px-3 py-2 text-right">% Done</th>
                               <th className="px-3 py-2">Status</th>
                               <th className="px-3 py-2 text-right">Estimated cost</th>
                               <th className="px-3 py-2 text-right">Actual cost</th>
                               <th className="px-3 py-2 text-right">Variance</th>
-                              <th className="py-2 pl-3">Notes</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
                             {job.jobOrders.length === 0 ? (
                               <tr>
-                                <td colSpan={7} className="py-3 text-center text-xs text-slate-400">
+                                <td colSpan={12} className="py-3 text-center text-xs text-slate-400">
                                   No job orders on record.
                                 </td>
                               </tr>
@@ -550,12 +584,58 @@ export default async function DrydockHistoryPage({
                                 const oEst = toNumber(o.estimatedCost);
                                 const oAct = o.actualCost !== null ? toNumber(o.actualCost) : null;
                                 const oVar = oAct !== null ? oAct - oEst : null;
+                                const oStartIso = toIsoDate(o.startDate ?? job.actualStartDate ?? job.plannedStartDate);
+                                const oEndIso = toIsoDate(o.endDate ?? job.actualEndDate ?? job.plannedEndDate);
+                                const oWorkingDays = businessDaysBetween(oStartIso, oEndIso);
+                                const oInherited = !o.startDate || !o.endDate;
                                 return (
                                   <tr key={o.id} className="align-top">
                                     <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-500 tabular-nums">
                                       {o.sequence}
                                     </td>
-                                    <td className="px-3 py-2.5 text-[13px] font-medium text-slate-800">{o.name}</td>
+                                    <td className="px-3 py-2.5">
+                                      <div className="text-[13px] font-medium text-slate-800">{o.name}</div>
+                                      {o.notes ? (
+                                        <p
+                                          className="mt-0.5 line-clamp-2 max-w-[280px] text-[11px] leading-relaxed text-slate-400"
+                                          title={o.notes}
+                                        >
+                                          Notes: {o.notes}
+                                        </p>
+                                      ) : null}
+                                    </td>
+                                    <td className="px-3 py-2.5 text-[13px] whitespace-nowrap text-slate-700">
+                                      {o.contractor ? o.contractor : <span className="text-slate-300">—</span>}
+                                    </td>
+                                    <td
+                                      className={cn(
+                                        "px-3 py-2.5 text-[13px] whitespace-nowrap tabular-nums",
+                                        oInherited ? "text-slate-400" : "text-slate-700",
+                                      )}
+                                    >
+                                      {formatDate(oStartIso)}
+                                    </td>
+                                    <td
+                                      className={cn(
+                                        "px-3 py-2.5 text-[13px] whitespace-nowrap tabular-nums",
+                                        oInherited ? "text-slate-400" : "text-slate-700",
+                                      )}
+                                    >
+                                      {formatDate(oEndIso)}
+                                    </td>
+                                    <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                      {oWorkingDays !== null ? oWorkingDays : "—"}
+                                    </td>
+                                    <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                      {o.daysSpent !== null ? (
+                                        o.daysSpent
+                                      ) : (
+                                        <span className="text-slate-300">—</span>
+                                      )}
+                                    </td>
+                                    <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                      {o.percentDone}%
+                                    </td>
                                     <td className="px-3 py-2.5 whitespace-nowrap">
                                       <JobOrderStatusBadge status={o.status} />
                                     </td>
@@ -581,15 +661,6 @@ export default async function DrydockHistoryPage({
                                     >
                                       {oVar !== null ? `${oVar > 0 ? "+" : ""}${formatPeso(oVar)}` : "—"}
                                     </td>
-                                    <td className="max-w-[220px] py-2.5 pl-3 text-xs text-slate-500">
-                                      {o.notes ? (
-                                        <span className="line-clamp-2" title={o.notes}>
-                                          {o.notes}
-                                        </span>
-                                      ) : (
-                                        <span className="text-slate-300">—</span>
-                                      )}
-                                    </td>
                                   </tr>
                                 );
                               })
@@ -597,9 +668,24 @@ export default async function DrydockHistoryPage({
                           </tbody>
                           <tfoot>
                             <tr className="border-t border-slate-200 bg-slate-50/70">
-                              <td colSpan={3} className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
+                              <td colSpan={6} className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
                                 Job total — {job.jobOrders.length} job order{job.jobOrders.length === 1 ? "" : "s"}
                               </td>
+                              <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                {orderDaysTotal !== null ? (
+                                  orderDaysTotal
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                {orderAvgPct !== null ? (
+                                  `${orderAvgPct}%`
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5" />
                               <td className="px-3 py-2.5 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                                 {formatPeso(est)}
                               </td>
@@ -618,7 +704,6 @@ export default async function DrydockHistoryPage({
                               >
                                 {variance !== null ? `${variance > 0 ? "+" : ""}${formatPeso(variance)}` : "—"}
                               </td>
-                              <td className="py-2.5 pl-3" />
                             </tr>
                           </tfoot>
                         </table>
