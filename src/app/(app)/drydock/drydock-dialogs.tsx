@@ -75,6 +75,7 @@ export type DrydockJobRow = {
   estimatedTotal: number;
   actualTotal: number | null;
   openOrders: string[];
+  allOrdersDone: boolean;
   releasedAt: string;
 };
 
@@ -294,6 +295,8 @@ export function ReleaseVesselButton({
   jobNumber,
   vesselName,
   openOrders,
+  willComplete = false,
+  completionDate = "",
   size = "sm",
   variant = "outline",
   label = "Release Vessel",
@@ -302,6 +305,10 @@ export function ReleaseVesselButton({
   jobNumber: string;
   vesselName: string;
   openOrders: string[];
+  /** True when the job is not yet Completed but all its job orders are — releasing auto-completes it. */
+  willComplete?: boolean;
+  /** Actual end date (YYYY-MM-DD) the job will get when auto-completed. */
+  completionDate?: string;
   size?: "default" | "sm";
   variant?: "default" | "outline" | "secondary";
   label?: string;
@@ -329,6 +336,12 @@ export function ReleaseVesselButton({
               Drydock History as a read-only record {openOrders.length > 0 ? "" : "with all job orders closed"}.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {willComplete ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-relaxed text-emerald-900">
+              All job orders are complete. Releasing marks {jobNumber} as <span className="font-semibold">Completed</span>
+              {completionDate ? ` with actual end ${formatDate(completionDate)}` : ""} before archiving it.
+            </div>
+          ) : null}
           {openOrders.length > 0 ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
               <span className="font-semibold">Warning:</span> {openOrders.length} job order
@@ -384,12 +397,14 @@ export function DrydockRowActions({
           label="Edit"
         />
       ) : null}
-      {job.status === "COMPLETED" && !job.releasedAt ? (
+      {(job.status === "COMPLETED" || job.allOrdersDone) && !job.releasedAt ? (
         <ReleaseVesselButton
           jobId={job.id}
           jobNumber={job.jobNumber}
           vesselName={job.vesselName}
           openOrders={job.openOrders}
+          willComplete={job.status !== "COMPLETED"}
+          completionDate={job.actualEndDate || todayIso()}
         />
       ) : null}
       {!jobLocked(job) ? (

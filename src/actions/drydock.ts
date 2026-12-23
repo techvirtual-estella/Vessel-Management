@@ -13,7 +13,7 @@ import {
   JOB_ORDER_STATUSES,
   JOB_ORDER_STATUS_LABELS,
 } from "@/lib/constants";
-import { formatDate, isValidDateOnly, parseDateOnly } from "@/lib/dates";
+import { formatDate, isValidDateOnly, parseDateOnly, todayIso } from "@/lib/dates";
 import { formatPeso } from "@/lib/format";
 import { nextDrydockNumber } from "@/lib/numbering";
 
@@ -912,14 +912,32 @@ export async function releaseDrydockJobAction(
         releasedAt: true,
         vesselId: true,
         vessel: { select: { name: true } },
+        yard: true,
+        scope: true,
+        plannedEndDate: true,
+        actualStartDate: true,
+        actualEndDate: true,
+        opexLogId: true,
         jobOrders: { select: { name: true, status: true }, orderBy: { sequence: "asc" } },
       },
     });
     if (!job) throw new ActionError("Drydock job not found.");
     if (job.releasedAt) throw new ActionError("This drydock job has already been released.");
-    if (job.status !== "COMPLETED") {
-      throw new ActionError("Only completed drydock jobs can be released. Set the job status to Completed first.");
+
+    // Smart release: the job itself may be Completed, or every non-cancelled job
+    // order is Completed (the job is then auto-completed with actual end today).
+    const activeOrders = job.jobOrders.filter((o) => o.status !== "CANCELLED");
+    const allOrdersDone = activeOrders.length > 0 && activeOrders.every((o) => o.status === "COMPLETED");
+    const needsCompletion = job.status !== "COMPLETED";
+    if (needsCompletion && !allOrdersDone) {
+      throw new ActionError(
+        "Only completed drydock jobs can be released. Complete all job orders (or set the job status to Completed) first.",
+      );
     }
+    if (needsCompletion && !job.actualStartDate) {
+      throw new ActionError("Record the actual start date for the drydock job before releasing it.");
+    }
+    const completionDate = job.actualEndDate ?? parseDateOnly(todayIso());
 
     const openOrders = job.jobOrders.filter((o) => o.status === "PLANNED" || o.status === "IN_PROGRESS");
     if (openOrders.length > 0 && !acknowledgeOpenOrders) {
@@ -934,8 +952,33 @@ export async function releaseDrydockJobAction(
     const vesselChange = await prisma.$transaction(async (tx) => {
       await tx.drydockJob.update({
         where: { id },
-        data: { releasedAt: new Date(), releasedById: user.id },
+        data: {
+          releasedAt: new Date(),
+          releasedById: user.id,
+          ...(needsCompletion ? { status: "COMPLETED" as const, actualEndDate: completionDate } : {}),
+        },
       });
+      if (needsCompletion) {
+        // The actual end date may have changed: keep the linked OPEX entry date in sync.
+        const opexLogId = await syncDrydockOpex(
+          tx,
+          {
+            jobId: id,
+            jobNumber: job.jobNumber,
+            vesselId: job.vesselId,
+            yard: job.yard,
+            scope: job.scope,
+            actualStartDate: job.actualStartDate,
+            actualEndDate: completionDate,
+            plannedEndDate: job.plannedEndDate,
+            opexLogId: job.opexLogId,
+          },
+          user.id,
+        );
+        if (opexLogId !== job.opexLogId) {
+          await tx.drydockJob.update({ where: { id }, data: { opexLogId } });
+        }
+      }
       // The vessel already returned to IN_SERVICE at COMPLETED; this is a safety net.
       return applyVesselStatus(tx, job.vesselId, "COMPLETED", id);
     });
@@ -945,9 +988,9 @@ export async function releaseDrydockJobAction(
       action: "DRYDOCK_RELEASED",
       tableName: "drydock_jobs",
       recordId: id,
-      summary: `Released Vessel — ${job.jobNumber} (${job.vessel.name}) archived to Drydock History${
-        openOrders.length > 0 ? ` with ${openOrders.length} open job order(s)` : ""
-      }`,
+      summary: `Released Vessel — ${job.jobNumber} (${job.vessel.name})${
+        needsCompletion ? ` marked Completed (actual end ${formatDate(completionDate)}) and` : ""
+      } archived to Drydock History${openOrders.length > 0 ? ` with ${openOrders.length} open job order(s)` : ""}`,
     });
     if (vesselChange) {
       await logAudit({
@@ -960,7 +1003,7 @@ export async function releaseDrydockJobAction(
     }
     revalidatePath("/", "layout");
     return {
-      message: `${job.jobNumber} released. The vessel's drydock record now appears in Drydock History.`,
+      message: `${job.jobNumber} released${needsCompletion ? " (marked Completed)" : ""}. The vessel's drydock record now appears in Drydock History.`,
       data: { id },
     };
   });
