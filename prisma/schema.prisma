@@ -1,0 +1,437 @@
+// Vessel Management Portal - PostgreSQL schema (Prisma)
+// Every operational record ties back to a vessel_id.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  SYSTEM_ADMIN
+  EXECUTIVE
+  FLEET_MANAGER
+  TECHNICAL_SUPERINTENDENT
+  SAFETY_COMPLIANCE
+  DOCUMENT_CONTROLLER
+}
+
+enum VesselType {
+  RORO
+  LCT
+  FAST_CRAFT
+  OTHER
+}
+
+enum VesselStatus {
+  IN_SERVICE
+  DRYDOCK
+  STANDBY
+  UNDER_REPAIR
+}
+
+enum CertificateLifecycle {
+  ACTIVE
+  ARCHIVED
+}
+
+enum EquipmentCategory {
+  MAIN_ENGINES
+  AUX_ENGINES
+  RAMPS
+  STEERING_GEAR
+  LSA
+  FFE
+  OTHER
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum WorkOrderStatus {
+  REPORTED
+  PENDING_APPROVAL
+  IN_PROGRESS
+  CLOSED
+  REJECTED
+}
+
+enum AuditType {
+  MARINA
+  PCG
+  INTERNAL
+  CLASS
+  P_AND_I
+  OTHER
+}
+
+enum NcrStatus {
+  OPEN
+  IN_PROGRESS
+  CLOSED
+}
+
+enum DrillType {
+  FIRE
+  ABANDON_SHIP
+  MAN_OVERBOARD
+  COLLISION_GROUNDING
+  ENCLOSED_SPACE
+  OIL_SPILL
+  OTHER
+}
+
+enum OpexCategory {
+  FUEL
+  REPAIR
+  DRYDOCK
+  CREW
+  OTHER
+}
+
+enum StoredFileCategory {
+  CERTIFICATE
+  NCR_EVIDENCE
+  OTHER
+}
+
+enum RoleChangeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ---------------------------------------------------------------------------
+// Users
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(EXECUTIVE)
+  jobTitle     String?
+  department   String?
+  textSize     String    @default("Normal")
+  active       Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  auditLogs            AuditLog[]
+  uploadedFiles        StoredFile[]        @relation("UploadedBy")
+  reportedWorkOrders   DefectWorkOrder[]   @relation("WoReportedBy")
+  approvedWorkOrders   DefectWorkOrder[]   @relation("WoApprovedBy")
+  assignedNcrs         AuditNcr[]          @relation("NcrAssignee")
+  closedNcrs           AuditNcr[]          @relation("NcrClosedBy")
+  conductedDrills      SafetyDrill[]
+  opexLogs             FuelOpexLog[]
+  roleChangeRequests   RoleChangeRequest[] @relation("RoleChangeRequestUser")
+  submittedRoleChanges RoleChangeRequest[] @relation("RoleChangeRequestedBy")
+  approvedRoleChanges  RoleChangeRequest[] @relation("RoleChangeApprovedBy")
+}
+
+// ---------------------------------------------------------------------------
+// Role-change requests (approval workflow for non-privileged users)
+// ---------------------------------------------------------------------------
+
+model RoleChangeRequest {
+  id            String           @id @default(cuid())
+  userId        String
+  user          User             @relation("RoleChangeRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  requestedRole Role
+  requestedById String
+  requestedBy   User             @relation("RoleChangeRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  requestedAt   DateTime         @default(now())
+  status        RoleChangeStatus @default(PENDING)
+  approvedById  String?
+  approvedBy    User?            @relation("RoleChangeApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt    DateTime?
+
+  @@index([userId])
+  @@index([requestedById])
+  @@index([approvedById])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// Vessels
+// ---------------------------------------------------------------------------
+
+model Vessel {
+  id             String       @id @default(cuid())
+  name           String
+  imoNumber      String?      @unique
+  callSign       String?
+  type           VesselType   @default(RORO)
+  status         VesselStatus @default(IN_SERVICE)
+  grossTonnage   Decimal?     @db.Decimal(10, 2)
+  mainEngineMake String?
+  mainEngineModel String?
+  auxGenerators  String?
+  yearBuilt      Int?
+  notes          String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  certificates Certificate[]
+  equipment    Equipment[]
+  defects      DefectWorkOrder[]
+  audits       AuditNcr[]
+  drills       SafetyDrill[]
+  opexLogs     FuelOpexLog[]
+}
+
+// ---------------------------------------------------------------------------
+// Private file storage (contents live on disk under STORAGE_DIR/uploads)
+// ---------------------------------------------------------------------------
+
+model StoredFile {
+  id           String             @id @default(cuid())
+  category     StoredFileCategory @default(OTHER)
+  storageKey   String
+  originalName String
+  mimeType     String
+  size         Int
+  uploadedById String?
+  uploadedBy   User?              @relation("UploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime           @default(now())
+
+  certificates Certificate[]
+  ncrEvidence  NcrEvidence[]
+
+  @@index([uploadedById])
+}
+
+// ---------------------------------------------------------------------------
+// Certificates (statutory vault with version history)
+// ---------------------------------------------------------------------------
+
+model Certificate {
+  id           String               @id @default(cuid())
+  vesselId     String
+  vessel       Vessel               @relation(fields: [vesselId], references: [id], onDelete: Restrict)
+  docType      String
+  certNumber   String
+  issueDate    DateTime             @db.Date
+  expiryDate   DateTime             @db.Date
+  lifecycle    CertificateLifecycle @default(ACTIVE)
+  version      Int                  @default(1)
+  fileId       String?
+  file         StoredFile?          @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  notes        String?
+  archivedAt   DateTime?
+  archivedById String?
+  replacesId   String?              @unique
+  replaces     Certificate?         @relation("CertVersions", fields: [replacesId], references: [id], onDelete: SetNull)
+  replacedBy   Certificate?         @relation("CertVersions")
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@unique([vesselId, docType, version])
+  @@index([vesselId, lifecycle])
+  @@index([expiryDate])
+  @@index([docType])
+  @@index([fileId])
+}
+
+// ---------------------------------------------------------------------------
+// Equipment
+// ---------------------------------------------------------------------------
+
+model Equipment {
+  id              String            @id @default(cuid())
+  vesselId        String
+  vessel          Vessel            @relation(fields: [vesselId], references: [id], onDelete: Restrict)
+  category        EquipmentCategory @default(OTHER)
+  name            String
+  model           String?
+  serialNumber    String?
+  runningHours    Decimal?          @db.Decimal(10, 1)
+  lastServiceDate DateTime?         @db.Date
+  notes           String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  defects DefectWorkOrder[]
+
+  @@index([vesselId, category])
+}
+
+// ---------------------------------------------------------------------------
+// Defects & work orders (with approval flow)
+// ---------------------------------------------------------------------------
+
+model DefectWorkOrder {
+  id              String          @id @default(cuid())
+  woNumber        String          @unique
+  vesselId        String
+  vessel          Vessel          @relation(fields: [vesselId], references: [id], onDelete: Restrict)
+  equipmentId     String?
+  equipment       Equipment?      @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
+  severity        Severity        @default(MEDIUM)
+  description     String
+  status          WorkOrderStatus @default(REPORTED)
+  costEstimate    Decimal         @default(0) @db.Decimal(12, 2)
+  actualCost      Decimal?        @db.Decimal(12, 2)
+  downtimeHours   Decimal         @default(0) @db.Decimal(8, 1)
+  reportedById    String?
+  reportedBy      User?           @relation("WoReportedBy", fields: [reportedById], references: [id], onDelete: SetNull)
+  submittedAt     DateTime?
+  approvedById    String?
+  approvedBy      User?           @relation("WoApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt      DateTime?
+  approvalComment String?
+  startedAt       DateTime?
+  closedAt        DateTime?
+  closureNotes    String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([vesselId, status])
+  @@index([status])
+  @@index([equipmentId])
+  @@index([reportedById])
+  @@index([approvedById])
+}
+
+// ---------------------------------------------------------------------------
+// Audits & NCRs (MARINA / PCG / internal inspections & CAPA)
+// ---------------------------------------------------------------------------
+
+model AuditNcr {
+  id              String     @id @default(cuid())
+  ncrNumber       String     @unique
+  vesselId        String
+  vessel          Vessel     @relation(fields: [vesselId], references: [id], onDelete: Restrict)
+  auditType       AuditType  @default(INTERNAL)
+  finding         String
+  severity        Severity   @default(MEDIUM)
+  assignedToId    String?
+  assignedTo      User?      @relation("NcrAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  dueDate         DateTime   @db.Date
+  status          NcrStatus  @default(OPEN)
+  rootCause       String?
+  correctiveAction String?
+  closedAt        DateTime?
+  closedById      String?
+  closedBy        User?      @relation("NcrClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  closureNotes    String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  evidence NcrEvidence[]
+
+  @@index([vesselId, status])
+  @@index([status, dueDate])
+  @@index([assignedToId])
+  @@index([closedById])
+}
+
+model NcrEvidence {
+  id        String     @id @default(cuid())
+  ncrId     String
+  ncr       AuditNcr   @relation(fields: [ncrId], references: [id], onDelete: Cascade)
+  fileId    String
+  file      StoredFile @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  caption   String?
+  createdAt DateTime   @default(now())
+
+  @@unique([ncrId, fileId])
+  @@index([ncrId])
+  @@index([fileId])
+}
+
+// ---------------------------------------------------------------------------
+// Safety drills
+// ---------------------------------------------------------------------------
+
+model SafetyDrill {
+  id            String     @id @default(cuid())
+  vesselId      String
+  vessel        Vessel     @relation(fields: [vesselId], references: [id], onDelete: Restrict)
+  drillType     DrillType
+  completedDate DateTime   @db.Date
+  scheduledDate DateTime?  @db.Date
+  conductedById String?
+  conductedBy   User?      @relation(fields: [conductedById], references: [id], onDelete: SetNull)
+  remarks       String?
+  createdAt     DateTime   @default(now())
+
+  @@index([vesselId, drillType, completedDate])
+  @@index([scheduledDate])
+  @@index([conductedById])
+}
+
+// ---------------------------------------------------------------------------
+// Fuel & OPEX
+// ---------------------------------------------------------------------------
+
+model FuelOpexLog {
+  id          String       @id @default(cuid())
+  vesselId    String
+  vessel      Vessel       @relation(fields: [vesselId], references: [id], onDelete: Restrict)
+  entryDate   DateTime     @db.Date
+  category    OpexCategory
+  amount      Decimal      @db.Decimal(12, 2)
+  liters      Decimal?     @db.Decimal(10, 2)
+  notes       String?
+  createdById String?
+  createdBy   User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([vesselId, entryDate])
+  @@index([category])
+  @@index([createdById])
+}
+
+// ---------------------------------------------------------------------------
+// Audit trail
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  tableName String
+  recordId  String
+  summary   String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([tableName, recordId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Settings & daily digest history
+// ---------------------------------------------------------------------------
+
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model DigestRun {
+  id           String   @id @default(cuid())
+  runDate      DateTime @unique @db.Date @default(dbgenerated("CURRENT_DATE"))
+  ranAt        DateTime @default(now())
+  trigger      String
+  matchedCount Int
+  body         String
+}

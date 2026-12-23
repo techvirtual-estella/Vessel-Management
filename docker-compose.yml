@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: vessel-portal-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vessel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: vessel_portal
+      TZ: Asia/Manila
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vessel -d vessel_portal"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build: .
+    container_name: vessel-portal-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://vessel:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@db:5432/vessel_portal?schema=public
+      STORAGE_DIR: /app/storage
+      LOG_DIR: /app/logs
+      TZ: Asia/Manila
+      NODE_ENV: production
+    ports:
+      # Host port used in the browser. 3001 by default because other local tools
+      # (e.g. Open WebUI) commonly occupy 3000. Set APP_PORT=3000 in .env to use 3000.
+      - "${APP_PORT:-3001}:3000"
+    volumes:
+      - ./storage:/app/storage
+      - ./logs:/app/logs
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

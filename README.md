@@ -1,2 +1,252 @@
-# Vessel-Management
-a Vessel Management Portal for a shipping Lines
+# Vessel Management Portal
+
+An executive, shore-side vessel management portal for domestic RORO / passenger ferry operations. It centralises the certificate vault, defect and work-order approvals, audit findings (NCRs) with evidence, the safety-drill readiness matrix, fuel / OPEX tracking, and a complete audit trail — built for a small fleet (1–5 vessels, under 10 users) and designed to run locally on a Windows PC with Docker Desktop.
+
+Currency is Philippine pesos (₱); dates and scheduled jobs use **Asia/Manila**. The portal is published on **http://localhost:3001** by default — port 3000 is already used by another local container (Open WebUI) on this PC. The host port is controlled by `APP_PORT` in `.env`; the app always listens on port 3000 inside its container.
+
+> **Want it on port 3000?** Stop whatever is using 3000 (on this PC that is the `open-webui` container: `docker stop open-webui`), set `APP_PORT="3000"` in `.env`, then run `docker compose up -d app`. Open WebUI would then need a different port if you still want it running.
+
+---
+
+## 1. Quick start (Docker, recommended)
+
+Requirements: Docker Desktop for Windows (running).
+
+```powershell
+cd C:\Users\estel\vessel-portal
+docker compose up -d --build
+```
+
+What happens on first start:
+
+1. `vessel-portal-db` (PostgreSQL 16) starts and becomes healthy.
+2. The `app` image is built (Next.js production build).
+3. On container start the entrypoint:
+   - applies database migrations (`prisma migrate deploy`),
+   - runs the **idempotent** pilot seed only when `RUN_SEED="true"` is set in `.env` (otherwise skipped),
+   - starts the Next.js server on port 3000.
+4. Open **http://localhost:3001** (or `http://localhost:<APP_PORT>`) and sign in.
+
+Useful commands:
+
+```powershell
+docker compose ps                    # status of db + app
+docker compose logs -f app           # follow app / scheduler logs
+docker compose restart app           # restart the portal
+docker compose down                  # stop everything (data is kept in the pgdata volume + .\storage)
+docker compose up -d --build         # rebuild and start after code changes
+```
+
+> The database lives in the Docker volume `pgdata`; private uploads live in `.\storage`; digest logs in `.\logs`. Both folders are bind-mounted into the container.
+
+---
+
+## 2. What is in the portal
+
+| Module | Highlights |
+| --- | --- |
+| **Dashboard** | KPI strip (fleet, certificates needing attention, pending approvals, open NCRs, OPEX this month with delta, drill readiness), fleet grid with certificate health, certificates needing attention, one-click work-order approvals (reject requires a comment), recent activity feed, fleet-status export (CSV/PDF). |
+| **Vessels** | Register with search/status/type filters, add/edit vessel details, certificate health per vessel, next expiry, open items, export. Vessel profile page with KPIs, active certificates, recent work orders, equipment, particulars, open NCRs, drill status and notes; deep links into each module. |
+| **Certificates** | Private vault with PDF upload, version history (renewing creates version + 1 and archives the previous file — nothing is deleted), colour-coded expiry (Green > 90 days, Yellow 30–90, Orange < 30, Red expired), active/archived tabs, vessel/type/status/search filters, short-lived signed download links, export. |
+| **Defects & Maintenance** | Work orders: Reported → Pending Approval → In Progress / Rejected (comment required) → Closed (closure notes + actual cost); withdraw / reopen; high-value flag at or above the configurable threshold (default ₱50,000). Equipment register per vessel. Filters apply instantly (no Apply button; search debounces ~250 ms) and the vessel list narrows to vessels under the selected status/severity or equipment category. Exports follow the active filters. |
+| **Audits & NCRs** | NCR tracker (audit type, severity, finding, root cause, corrective / preventive action, owner, target closure, closure notes, evidence PDF/images with captions), overdue indicators, reopen, CSV/PDF export. Safety-drill readiness matrix (Fire 30d, Abandon Ship 30d, Enclosed Space 60d, Man Overboard / Collision-Grounding / Oil Spill / Other 90d) with due-soon / overdue status, quick log from each cell, and drill log. Top of page: month-switchable colour-coded operational calendar (`?month=YYYY-MM`) showing NCR due dates, safety drills (past and upcoming), certificate expiries within a −45/+60-day window and maintenance items; hover a day for details. |
+| **OPEX & Fuel** | Add/edit/delete fuel and operating-cost entries, CSV import with preview and per-row validation errors + template download, period (3/6/12 months) and vessel filters, KPIs (total OPEX, fuel spend, litres, blended ₱/L), fuel-per-month and stacked OPEX-by-category bar charts, export. |
+| **Audit Log** | Append-only trail of sign-ins, approvals, uploads, edits and deletions; filters by table, action, user and free text; pagination; export. Written automatically by the server — entries cannot be edited from the portal. |
+| **Settings** | Admin: portal settings (company name, approval threshold, expiry alert marks, digest recipients), users & roles (invite-only, no public sign-up, self-lockout and last-admin guards), role-change approval queue for Executives and System Admins, role permission matrix, daily expiry digest preview / "Run digest now", backup & restore instructions. Every role: edit own profile (name, email, job title, department), reading text size (Small/Normal/Large, saved per user), request a role change (non-approvers), permissions and change password. |
+| **User Guide** | Always available from the sidebar. Generated from the live role-permission matrix (`rbac.ts`) so it reflects the signed-in user's role: role summary, step-by-step cards for every module they can manage, read-only module list, permission checklist and role comparison. Updates automatically after an approved role change. |
+
+### Roles and permissions
+
+All signed-in users can **view** every module. Roles control who can **change** things:
+
+| Permission | System Admin | Executive | Fleet Manager | Technical Superintendent | Safety / Compliance | Document Controller |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: |
+| Manage vessels & status | ✓ | | ✓ | | | ✓ |
+| Manage certificate vault | ✓ | | ✓ | | | ✓ |
+| Manage equipment | ✓ | | ✓ | ✓ | | |
+| Manage defects & work orders | ✓ | | ✓ | ✓ | | |
+| Approve / reject work orders | ✓ | ✓ | ✓ | | | |
+| Manage audits & NCRs | ✓ | | | | ✓ | |
+| Log safety drills | ✓ | | | | ✓ | |
+| Manage fuel & OPEX entries | ✓ | | ✓ | ✓ | | |
+| Manage users & roles | ✓ | | | | | |
+| Manage settings & expiry digest | ✓ | | | | | |
+
+Permission checks are enforced in every server action, not only hidden in the UI.
+
+Role changes: System Admins assign roles directly under Settings → Users & roles. Every other role can request a role change under Settings → My profile; an Executive or System Admin approves or rejects it in the Settings approval queue (changes to the System Admin role can only be approved by a System Admin). Approved changes take effect immediately.
+
+---
+
+## 3. Security model
+
+- **Invite-only auth** — there is no sign-up route. Users are created by a System Admin under Settings → Users & roles. Passwords are hashed with bcrypt.
+- **Sessions** — `vp_session` cookie holds a signed HS256 JWT (7 days, `httpOnly`, `SameSite=Lax`, `Secure` by default; set `COOKIE_SECURE="false"` only when serving plain HTTP on a non-localhost host). Every page in `(app)/layout.tsx` requires a valid session; the user record is re-checked on each request so deactivation takes effect immediately.
+- **Private file storage** — certificate PDFs and NCR evidence are stored on disk under `storage/uploads/…`, never in `public/`. Downloads go through `/api/files/<token>` using HMAC-signed, short-lived (5 minute) URLs issued only to signed-in users; `/api/files/open/<fileId>` requires an active session **and** the module permission for that file (`certificates.manage` for certificate files, `audits.manage` for NCR evidence). Uploads are validated by size, extension, MIME and magic bytes (certificates must be real PDFs; evidence PDF/JPG/PNG/WebP).
+- **Audit logging** — sign-ins/outs and every create/update/approve/reject/close/archive/upload/delete action writes an entry to `AuditLog` automatically inside the server action.
+- **No email sending** — the daily expiry digest is written to `logs/expiry-digest.log` (and shown in Settings); configured recipients appear only in the digest header.
+
+---
+
+## 4. Configuration (`.env`)
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string. Host dev: `…@localhost:5432/vessel_portal`; `docker compose` overrides the host to `db` for the app container. |
+| `POSTGRES_PASSWORD` | Database password interpolated by `docker compose` into the `db` service and the app container's `DATABASE_URL`. Keep identical to the password in `DATABASE_URL`. |
+| `AUTH_SECRET` | Signs the session JWT. Use a long random value. |
+| `FILE_SIGNING_SECRET` | HMAC secret for signed file download URLs. Use a different long random value. |
+| `CRON_SECRET` | Bearer token protecting `POST /api/cron/expiry`. |
+| `STORAGE_DIR` | Root of private uploads (`./storage` on host, `/app/storage` in Docker). |
+| `LOG_DIR` | Digest log directory (`./logs` on host, `/app/logs` in Docker). |
+| `APP_TIMEZONE` | Portal timezone, default `Asia/Manila`. |
+| `SHOW_DEMO_HINTS` | `"true"` shows the demo account list and demo password on the login page; when unset or anything else, both hints and the password are withheld from the browser. Set `"false"` for real use. |
+| `APP_PORT` | Host port published by `docker compose` (default `3001`; the app listens on 3000 inside the container). |
+| `COOKIE_SECURE` | Optional. The session cookie is `Secure` by default; set `"false"` only when serving plain HTTP on a non-localhost host. |
+| `ENABLE_SCHEDULER` | Optional. `"false"` disables the in-process daily digest scheduler. |
+| `RUN_SEED` | Optional (Docker entrypoint). `"true"` runs the idempotent pilot seed on container start (it still skips when data already exists). Default is to skip seeding. |
+
+The database credentials (`vessel` / `${POSTGRES_PASSWORD}` / `vessel_portal`) are read from `.env`: `docker compose` interpolates `POSTGRES_PASSWORD` into the `db` service and the app container's `DATABASE_URL`. Update `DATABASE_URL` in `.env` as well if you change the password for host development.
+
+---
+
+## 5. Daily expiry digest
+
+- Runs **every day at 08:00 Asia/Manila** from an in-process `node-cron` job started when the Next.js server boots (`src/instrumentation.ts` → `src/lib/scheduler.ts`).
+- Buckets active certificates by days remaining: already expired, 0–7, 8–30, 31–60, 61–90 days (the “90 / 60 / 30 / 7” marks), then lists overdue NCRs and work orders pending approval.
+- Output is appended to `logs/expiry-digest.log` and stored in `DigestRun` so the latest copy is visible under Settings. It can also be triggered on demand from Settings → Daily expiry digest → **Run digest now** (audit-logged). Runs are locked to one per portal day (`DigestRun.runDate` is unique): a repeat or concurrent trigger returns the day's existing digest instead of writing a duplicate.
+- External trigger (optional, e.g. Windows Task Scheduler or an uptime monitor):
+
+  ```powershell
+  $headers = @{ Authorization = "Bearer $((Get-Content .env | Select-String '^CRON_SECRET=') -replace '^CRON_SECRET="?|"?$','')" }
+  Invoke-RestMethod -Method Post -Uri http://localhost:3001/api/cron/expiry -Headers $headers
+  ```
+
+- Because delivery is **log-to-file only**, the PC (or at least Docker Desktop and the app container) must be running at 08:00 for the scheduled run to fire. If the machine is usually off, either keep it on or call the API endpoint from a machine that is always on.
+
+---
+
+## 6. Backup and restore
+
+Everything that matters lives in three places:
+
+| Data | Location |
+| --- | --- |
+| Database (users, vessels, certificates metadata, work orders, NCRs, drills, OPEX, audit log, digest history) | Docker volume `pgdata` in container `vessel-portal-db` |
+| Private files (certificate PDFs, NCR evidence) | `.\storage` (bind-mounted to `/app/storage`) |
+| Digest log | `.\logs` (bind-mounted to `/app/logs`) |
+
+### Backup
+
+```powershell
+cd C:\Users\estel\vessel-portal
+powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
+```
+
+Creates in `.\backups`:
+
+- `db_<timestamp>.dump` — `pg_dump` custom-format dump of `vessel_portal`,
+- `storage_<timestamp>.zip` — the `storage` folder,
+- `logs_<timestamp>.zip` — the `logs` folder.
+
+Backups older than 14 days are pruned by default (`-KeepDays 30` to change). Copy `backups\` to a USB drive or cloud storage regularly — a backup on the same disk does not survive disk failure. Schedule it daily with Windows Task Scheduler for hands-off operation.
+
+Manual equivalent:
+
+```powershell
+New-Item -ItemType Directory -Force backups | Out-Null
+docker exec vessel-portal-db pg_dump -U vessel -d vessel_portal -F c -f /tmp/vessel_portal.dump
+docker cp vessel-portal-db:/tmp/vessel_portal.dump backups\db_$(Get-Date -Format yyyyMMdd_HHmmss).dump
+Compress-Archive -Path storage, logs -DestinationPath backups\files_$(Get-Date -Format yyyyMMdd_HHmmss).zip
+```
+
+### Restore
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 `
+  -DbDump backups\db_20261222_080000.dump `
+  -StorageZip backups\storage_20261222_080000.zip
+```
+
+The restore script stops the app container, terminates connections, drops and recreates the `vessel_portal` database, loads the dump with `pg_restore`, replaces `.\storage` with the archive contents (keeping the old folder as `storage.before-restore-<timestamp>`), and starts the app again. After restoring, sign in and spot-check the Dashboard, a certificate PDF and the Audit Log. Test a restore on a spare copy at least once a quarter.
+
+Without the storage zip the script restores only the database (`-StorageZip` is optional). If the database dump is older than the current schema, the app entrypoint applies any newer migrations on next start.
+
+---
+
+## 7. Local development (without the app container)
+
+The database container is enough for development on the host:
+
+```powershell
+docker compose up -d db          # PostgreSQL on 127.0.0.1:5432
+npm install
+npx prisma migrate deploy        # apply migrations
+npm run db:seed                  # pilot data (skips if the database already has data)
+npm run dev                      # http://localhost:3000 (Next.js picks the next free port if 3000 is busy)
+```
+
+Other scripts: `npm run build`, `npm run start`, `npm run typecheck`, `npm run lint`, `npm run db:studio` (Prisma Studio), `npm run db:reset` (drops, re-migrates and re-seeds the database — **destroys all data**).
+
+Starting from an **empty** database (no demo users / sample vessel):
+
+1. `docker compose down`, make sure `RUN_SEED` is not `"true"` in `.env`, and remove the volume: `docker volume rm vessel-portal_pgdata` (**deletes all portal data**).
+2. Start with `docker compose up -d --build`. Migrations run and the pilot seed is skipped, leaving an empty portal.
+3. Create the first System Admin account directly in the database (or temporarily set `RUN_SEED="true"` in `.env`, let the seed run, sign in as `admin@vesselportal.local`, change its password, and delete the sample records/users from the portal).
+4. Optionally delete the sample PDFs under `storage\uploads\certificates` and `storage\uploads\evidence` when starting clean.
+
+The seed only populates a completely empty database: it skips itself whenever any user or vessel already exists, so a running portal will never be overwritten by it.
+
+---
+
+## 8. Architecture and project layout
+
+- **Next.js 16.5** (App Router, Turbopack) + **React 19** + **TypeScript** + **Tailwind CSS 4** + shadcn/ui (Radix) + Recharts + jsPDF (client-side PDF exports) + Sonner toasts.
+- **Prisma 6** ORM with **PostgreSQL 16** (Docker). Schema: `prisma/schema.prisma`; migrations: `prisma/migrations/` (init + phase-2 integrity/profile migration).
+- **Server Actions** in `src/actions/` perform all writes; each validates input, enforces RBAC via `requirePermission`, records audit entries and returns a typed `ActionResult`.
+- **Auth** in `src/lib/auth.ts` (JWT cookie via `jose`, bcrypt hashes, session guard in `src/app/(app)/layout.tsx`). `src/lib/rbac.ts` holds the role matrix.
+- **Files** in `src/lib/storage.ts` + routes `src/app/api/files/[token]/route.ts` (signed URL) and `src/app/api/files/open/[fileId]/route.ts` (session + module-permission-checked open).
+- **Digest** in `src/lib/digest.ts`, scheduler in `src/lib/scheduler.ts`, API in `src/app/api/cron/expiry/route.ts`.
+
+```
+prisma/            schema, migrations, seed.ts (pilot data)
+scripts/           backup.ps1, restore.ps1
+src/actions/       server actions per module
+src/app/(app)/     authenticated pages: dashboard, vessels, certificates, maintenance, audits, opex, audit-log, settings
+src/app/api/       file delivery + cron endpoints
+src/app/login/     sign-in page
+src/components/    layout shell + shared UI (badges, dialogs, export buttons…)
+src/lib/           auth, rbac, storage, digest, constants, dates, formatting, prisma client
+storage/           private uploads (runtime, git-ignored)
+logs/              digest log (runtime, git-ignored)
+```
+
+### Data model (core tables)
+
+`users`, `vessels`, `certificates`, `stored_files` (private file registry), `equipment`, `defects_work_orders`, `audits_ncrs`, `ncr_evidence`, `safety_drills`, `fuel_opex_logs`, `audit_logs`, `digest_runs`, `settings`. Operational records are tied to a vessel (`vessel_id`) and users (`created_by_id`, approver, owner, etc.).
+
+---
+
+## 9. Known limitations and hardening checklist
+
+This is a single-PC pilot build. Before exposing it beyond localhost:
+
+- **Email** is not sent; the digest is logged to file and shown in Settings. Wire an SMTP/API provider into `runExpiryDigest` when needed.
+- **Scheduler** runs in-process and assumes one app instance. If you scale to multiple app replicas, disable `ENABLE_SCHEDULER` and call `POST /api/cron/expiry` from an external scheduler instead.
+- **HTTPS** — serve behind a reverse proxy (Caddy, Nginx, IIS ARR) with TLS, leave `COOKIE_SECURE` unset (the session cookie is `Secure` by default), and restrict who can reach port 3000. There is no rate limiting or MFA in this build; use strong passwords and a VPN if accessed remotely.
+- **Secrets** — rotate `AUTH_SECRET`, `FILE_SIGNING_SECRET`, `CRON_SECRET` and the database password before production use; never commit `.env`.
+- **Docker Desktop on Windows** must stay running for the portal and the 08:00 digest.
+- **Single currency / timezone** — amounts are PHP, dates are Asia/Manila; no multi-currency or per-user timezone support.
+- **No offline/PWA mode**, no SMS/push notifications, and exports are generated in the browser.
+- **Restore testing** — run `scripts\restore.ps1` against a scratch copy before relying on it in an emergency, and keep backups off the PC.
+- **Demo data** — delete or replace the seeded vessel, placeholder certificates/PDFs and demo accounts before any real operational use.
+
+---
+
+## 10. Seed content reference
+
+The pilot seed (run at container start only when `RUN_SEED="true"`, and skipped automatically if any user or vessel exists) creates:
+
+- 6 demo users (one per role), portal settings (company `Demo Shipping Lines`, approval threshold ₱50,000, digest recipients, alert marks 90/60/30/7),
+- 1 vessel: **MV Island Horizon** (IMO 9876543, RORO, In Service, 1,250.50 GT, built 2008),
+- 10 equipment items, 11 certificates (including one archived version with placeholder PDFs marked *SAMPLE PLACEHOLDER DOCUMENT*), 6 work orders across all statuses (including a high-value pending approval), 4 NCRs with sample evidence, 8 safety-drill records across the readiness matrix, 22 fuel / OPEX entries across recent months for the charts, and a few audit-log entries.

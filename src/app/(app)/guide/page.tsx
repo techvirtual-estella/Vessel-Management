@@ -1,0 +1,424 @@
+import Link from "next/link";
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  ClipboardCheck,
+  FileCheck2,
+  Fuel,
+  KeyRound,
+  Lock,
+  Minus,
+  Settings,
+  ShieldCheck,
+  Ship,
+  UserCog,
+  Wrench,
+} from "lucide-react";
+import { requireUser } from "@/lib/auth";
+import { canApproveRoleChanges, PERMISSIONS, permissionsForRole, type Permission } from "@/lib/rbac";
+import {
+  ROLES,
+  ROLE_DESCRIPTIONS,
+  ROLE_LABELS,
+  type RoleKey,
+} from "@/lib/constants";
+import { PageHeader } from "@/components/shared/page-header";
+import { Pill } from "@/components/shared/badges";
+import { cn } from "@/lib/utils";
+
+export const metadata = { title: "User Guide" };
+export const dynamic = "force-dynamic";
+
+type ModuleGuide = {
+  icon: typeof Ship;
+  module: string;
+  href: string;
+  summary: string;
+  steps: string[];
+};
+
+// One guide card per permission in rbac.ts — the page is generated from the
+// same matrix that guards every server action, so it never drifts from reality.
+const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
+  "vessels.manage": {
+    icon: Ship,
+    module: "Vessels",
+    href: "/vessels",
+    summary: "Register vessels, update particulars and change operational status.",
+    steps: [
+      "Open Vessels and choose Add vessel to register a new hull (IMO number is unique).",
+      "Use Edit to keep status (In Service / Drydock / Standby / Under Repair) and particulars current.",
+      "Open a vessel profile to see its certificates, equipment, work orders, NCRs, drills and OPEX in one place.",
+      "Vessels with linked records cannot be deleted until those records are reassigned or removed.",
+    ],
+  },
+  "certificates.manage": {
+    icon: FileCheck2,
+    module: "Certificate vault",
+    href: "/certificates",
+    summary: "Upload, renew, replace and archive statutory certificates.",
+    steps: [
+      "Open Certificates and choose Add certificate; attach a real PDF (magic bytes are checked).",
+      "Only one active certificate per vessel and document type is allowed — use Renew / Replace to archive the old version.",
+      "Expiry colours and the daily digest follow the same thresholds: Critical under 30 days, Expiring Soon up to 90 days.",
+      "Archived versions stay available from the certificate's history with their signed file link.",
+    ],
+  },
+  "equipment.manage": {
+    icon: Settings,
+    module: "Equipment register",
+    href: "/maintenance?tab=equipment",
+    summary: "Maintain the asset register used to link defects and work orders.",
+    steps: [
+      "Open Defects & Maintenance → Equipment register and add main engines, auxiliaries, ramps, steering gear, LSA and FFE.",
+      "Record running hours, last service date and serial numbers so services overdue by 180+ days are flagged.",
+      "Link a work order to an asset when reporting a defect; deleting equipment clears that link (history is kept).",
+    ],
+  },
+  "defects.manage": {
+    icon: Wrench,
+    module: "Defects & work orders",
+    href: "/maintenance",
+    summary: "Report defects, estimate cost and submit work orders for approval.",
+    steps: [
+      "Open Defects & Maintenance → Work orders and choose New work order.",
+      "Fill in vessel, asset, severity, description, cost estimate and downtime; estimates at or above the approval threshold are flagged High-value.",
+      "Submit the work order for approval, then track it through Reported → Pending Approval → In Progress → Closed.",
+      "Withdrawn, rejected or closed work orders can be reopened if the defect recurs.",
+    ],
+  },
+  "defects.approve": {
+    icon: ShieldCheck,
+    module: "Work order approvals",
+    href: "/maintenance?status=PENDING_APPROVAL",
+    summary: "Approve or reject submitted work orders and record the decision.",
+    steps: [
+      "Open the Pending approval filter on Defects & Maintenance (the dashboard also lists items awaiting your decision).",
+      "Review the description, asset and cost estimate; High-value items are highlighted against the threshold.",
+      "Approve to move the work order to In Progress, or Reject with a comment so the reporter can revise it.",
+      "Every decision is recorded in the approval trail and the audit log.",
+    ],
+  },
+  "audits.manage": {
+    icon: ClipboardCheck,
+    module: "Audits & NCRs",
+    href: "/audits",
+    summary: "Log audit findings, assign owners and track corrective actions with evidence.",
+    steps: [
+      "Open Audits & NCRs to see the monthly calendar (NCR due dates, drill schedule, certificate expiries and work orders).",
+      "Create or edit NCRs with audit type, severity, owner, target closure date and root cause / corrective action.",
+      "Attach evidence files (PDF/JPG/PNG/WebP) as corrective actions complete.",
+      "Close an NCR with closure notes once evidence is uploaded; reopen it if the finding recurs.",
+    ],
+  },
+  "drills.manage": {
+    icon: BookOpen,
+    module: "Safety drills",
+    href: "/audits?tab=drills",
+    summary: "Log completed drills and keep the fleet readiness matrix current.",
+    steps: [
+      "Open Audits & NCRs → Safety drills and use Log drill (or the + button on a readiness matrix cell).",
+      "Record vessel, drill type, completion date and remarks; the next scheduled date is calculated from the drill interval.",
+      "Intervals: Fire and Abandon Ship every 30 days, Enclosed Space every 60 days, others every 90 days.",
+      "Upcoming and past scheduled drills appear on the monthly calendar at the top of the Audits page.",
+    ],
+  },
+  "opex.manage": {
+    icon: Fuel,
+    module: "OPEX & Fuel",
+    href: "/opex",
+    summary: "Record fuel, repair, drydock, crew and other operating expenses.",
+    steps: [
+      "Open OPEX & Fuel to add entries with vessel, date, category, amount and optional liters.",
+      "Use the charts and month filters to compare spend across vessels.",
+      "Entries feed the OPEX KPIs and can be exported to CSV or PDF.",
+    ],
+  },
+  "users.manage": {
+    icon: UserCog,
+    module: "Users & roles",
+    href: "/settings",
+    summary: "Create invite-only accounts, assign roles and reset passwords.",
+    steps: [
+      "Open Settings → Users & roles and choose Add user; share the initial password securely.",
+      "Edit a user to change role, department, active status or reset the password.",
+      "You cannot deactivate or change the role of your own account; at least one active System Admin must remain.",
+      "Every change is written to the audit log.",
+    ],
+  },
+  "settings.manage": {
+    icon: KeyRound,
+    module: "Portal settings & digest",
+    href: "/settings",
+    summary: "Configure company name, approval threshold, digest recipients and expiry marks.",
+    steps: [
+      "Open Settings → Portal settings to update the company name, High-value threshold and digest recipients.",
+      "Set expiry alert marks as comma-separated days (default 90, 60, 30, 7).",
+      "Run or review the daily expiry digest under Daily expiry digest; it is locked to one generated digest per portal day.",
+      "Changes take effect immediately everywhere and are recorded in the audit log.",
+    ],
+  },
+};
+
+const ROLE_TONES: Record<RoleKey, "violet" | "blue" | "teal" | "orange" | "yellow" | "slate"> = {
+  SYSTEM_ADMIN: "violet",
+  EXECUTIVE: "blue",
+  FLEET_MANAGER: "teal",
+  TECHNICAL_SUPERINTENDENT: "orange",
+  SAFETY_COMPLIANCE: "yellow",
+  DOCUMENT_CONTROLLER: "slate",
+};
+
+export default async function GuidePage() {
+  const user = await requireUser();
+  const roleKey = user.role as RoleKey;
+  const roleLabel = ROLE_LABELS[roleKey] ?? user.role;
+  const roleDescription = ROLE_DESCRIPTIONS[roleKey] ?? "";
+  const myPermissions = permissionsForRole(roleKey);
+  const permissionSet = new Set<Permission>(myPermissions);
+  const canEdit = myPermissions.length > 0;
+  const approver = canApproveRoleChanges(user.role);
+  const readOnlyPermissions = PERMISSIONS.filter((p) => !permissionSet.has(p.key));
+
+  return (
+    <div>
+      <PageHeader
+        title="User Guide"
+        description={`How the portal works for your role. This guide is generated from the live role-permission matrix, so it updates automatically whenever your role changes.`}
+      />
+
+      {/* Role summary */}
+      <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-slate-900">Signed in as {user.name}</h2>
+              <Pill tone={ROLE_TONES[roleKey] ?? "slate"}>{roleLabel}</Pill>
+            </div>
+            <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-slate-600">{roleDescription}</p>
+            <p className="mt-2 text-xs text-slate-500">
+              {user.jobTitle ? `${user.jobTitle}${user.department ? ` · ${user.department}` : ""} · ` : ""}
+              {user.email}
+            </p>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-600">
+            <div className="font-semibold text-slate-800">
+              {canEdit ? `${myPermissions.length} module${myPermissions.length === 1 ? "" : "s"} you can manage` : "Read-only role"}
+            </div>
+            <div className="mt-0.5">Every signed-in user can view all modules.</div>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 md:grid-cols-3">
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+            <div>
+              <div className="text-[13px] font-medium text-slate-800">Viewing</div>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                Dashboards, registers, exports and private files are readable by every signed-in role. File downloads
+                are checked against the permission for that module.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2.5">
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-teal-600" />
+            <div>
+              <div className="text-[13px] font-medium text-slate-800">Making changes</div>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                Buttons for creating, editing, approving or deleting appear only when your role holds that module
+                permission — and the same check is enforced on the server.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2.5">
+            <UserCog className="mt-0.5 size-4 shrink-0 text-slate-500" />
+            <div>
+              <div className="text-[13px] font-medium text-slate-800">Changing your role</div>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                {approver
+                  ? "Executives and System Admins review role-change requests in Settings. Ask a System Admin to update your own role."
+                  : "Open Settings → My profile to request a role change. An Executive or System Admin approves or rejects it in Settings."}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Modules you can manage */}
+      <section className="mt-5">
+        <div className="mb-3 flex items-center gap-2">
+          <h2 className="text-sm font-semibold tracking-wide text-slate-800 uppercase">What you can manage</h2>
+          <span className="text-xs text-slate-400">({myPermissions.length})</span>
+        </div>
+
+        {myPermissions.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-600">
+            <div className="flex items-center gap-2 font-medium text-slate-800">
+              <Lock className="size-4 text-slate-400" /> Read-only access
+            </div>
+            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-500">
+              Your role can view every module and export registers, but cannot create or change records. If you need to
+              manage a module, request a role change under Settings → My profile.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {myPermissions.map((permission) => {
+              const info = PERMISSION_GUIDE[permission];
+              const label = PERMISSIONS.find((p) => p.key === permission)?.label ?? permission;
+              const Icon = info.icon;
+              return (
+                <article
+                  key={permission}
+                  className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
+                        <Icon className="size-[18px]" />
+                      </span>
+                      <div>
+                        <h3 className="text-[14px] font-semibold text-slate-900">{info.module}</h3>
+                        <p className="mt-0.5 text-[11.5px] font-medium text-teal-700">{label}</p>
+                      </div>
+                    </div>
+                    <Link
+                      href={info.href}
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                    >
+                      Open <ArrowRight className="size-3.5" />
+                    </Link>
+                  </div>
+                  <p className="mt-3 text-[12.5px] leading-relaxed text-slate-600">{info.summary}</p>
+                  <ul className="mt-3 space-y-1.5">
+                    {info.steps.map((step) => (
+                      <li key={step} className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-600">
+                        <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-slate-300" />
+                        <span>{step}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Read-only modules */}
+      {readOnlyPermissions.length > 0 ? (
+        <section className="mt-5 rounded-xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          <div className="flex items-center gap-2">
+            <Lock className="size-4 text-slate-400" />
+            <h2 className="text-sm font-semibold text-slate-900">Modules you can view but not change</h2>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            You have read access to these modules. Creating, editing, approving or deleting is handled by roles holding
+            the documented permission.
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {readOnlyPermissions.map((perm) => {
+              const info = PERMISSION_GUIDE[perm.key];
+              return (
+                <Link
+                  key={perm.key}
+                  href={info.href}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-xs transition-colors hover:border-slate-300 hover:bg-white"
+                >
+                  <span>
+                    <span className="font-medium text-slate-800">{info.module}</span>
+                    <span className="mt-0.5 block text-[11px] text-slate-500">{perm.label}</span>
+                  </span>
+                  <ArrowRight className="size-3.5 shrink-0 text-slate-400" />
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Permission matrix for the signed-in role */}
+      <section className="mt-5 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="border-b border-slate-100 px-5 py-3.5">
+          <h2 className="text-sm font-semibold text-slate-900">Your permission checklist</h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Live view of the permission matrix for <strong className="font-medium text-slate-700">{roleLabel}</strong>.
+            A role change approved by an Executive or System Admin regenerates this guide immediately.
+          </p>
+        </div>
+        <div className="overflow-x-auto p-4">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-left text-[11px] font-semibold text-slate-500 uppercase">
+                <th className="py-2.5 pr-3">Permission</th>
+                <th className="px-1.5 py-2.5 text-center">{roleLabel}</th>
+                <th className="py-2.5 pl-3">Where it applies</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {PERMISSIONS.map((perm) => {
+                const allowed = permissionSet.has(perm.key);
+                const info = PERMISSION_GUIDE[perm.key];
+                return (
+                  <tr key={perm.key}>
+                    <td className="py-2.5 pr-3 text-[12.5px] text-slate-700">{perm.label}</td>
+                    <td className="px-1.5 py-2.5 text-center">
+                      {allowed ? (
+                        <Check className="mx-auto size-4 text-teal-600" aria-label="Allowed" />
+                      ) : (
+                        <Minus className="mx-auto size-4 text-slate-300" aria-label="Not allowed" />
+                      )}
+                    </td>
+                    <td className="py-2.5 pl-3 text-xs text-slate-500">
+                      <Link href={info.href} className="hover:text-teal-700 hover:underline">
+                        {info.module}
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Other roles */}
+      <section className="mt-5 rounded-xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <h2 className="text-sm font-semibold text-slate-900">How the roles differ</h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Useful when deciding which role to request or who to contact for a change.
+        </p>
+        <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {ROLES.map((role) => (
+            <div
+              key={role}
+              className={cn(
+                "rounded-lg border px-3 py-2.5",
+                role === roleKey ? "border-teal-300 bg-teal-50/50" : "border-slate-200 bg-slate-50/50",
+              )}
+            >
+              <div className="flex items-center gap-2">
+                <Pill tone={ROLE_TONES[role]}>{ROLE_LABELS[role]}</Pill>
+                {role === roleKey ? <span className="text-[10.5px] font-medium text-teal-700">Your role</span> : null}
+              </div>
+              <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-600">{ROLE_DESCRIPTIONS[role]}</p>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                {permissionsForRole(role).length} of {PERMISSIONS.length} management permissions
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <p className="mt-4 text-[11px] text-slate-400">
+        Guide generated from rbac.ts for {roleLabel} · profile and role-change requests live under{" "}
+        <Link href="/settings" className="text-teal-700 hover:underline">
+          Settings
+        </Link>
+        .
+      </p>
+    </div>
+  );
+}
