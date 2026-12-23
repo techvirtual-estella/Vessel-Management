@@ -300,7 +300,6 @@ export function ReleaseVesselButton({
   disabled = false,
   disabledReason,
   size = "sm",
-  variant = "outline",
   label = "Release Vessel",
 }: {
   jobId: string;
@@ -315,7 +314,6 @@ export function ReleaseVesselButton({
   disabled?: boolean;
   disabledReason?: string;
   size?: "default" | "sm";
-  variant?: "default" | "outline" | "secondary";
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -328,13 +326,19 @@ export function ReleaseVesselButton({
 
   return (
     <>
+      {/* Light orange tone; ghost variant + important utilities so no variant colour competes. */}
       <Button
         type="button"
-        variant={variant}
+        variant="ghost"
         size={size}
         onClick={() => setOpen(true)}
         disabled={disabled}
         title={disabled ? disabledReason : undefined}
+        className={
+          disabled
+            ? "border-orange-200! bg-orange-50! text-orange-400!"
+            : "border-orange-300! bg-orange-100! text-orange-800! shadow-sm hover:bg-orange-200! hover:text-orange-900!"
+        }
       >
         <Ship className="size-3.5" />
         {label}

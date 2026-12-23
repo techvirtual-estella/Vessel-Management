@@ -682,7 +682,6 @@ export default async function DrydockPage({
                         willComplete={job.status !== "COMPLETED"}
                         completionDate={job.actualEndDate ? toIsoDate(job.actualEndDate) : today}
                         label={releasableJobs.length > 1 ? `Release Vessel · ${job.jobNumber}` : "Release Vessel"}
-                        variant="default"
                         size="default"
                       />
                     ))
@@ -694,7 +693,6 @@ export default async function DrydockPage({
                       openOrders={[]}
                       disabled
                       disabledReason="Complete every job order in the Actual drydock chart (or set the job to Completed via Edit job) to enable Release Vessel."
-                      variant="default"
                       size="default"
                     />
                   )
