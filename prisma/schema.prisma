@@ -119,6 +119,22 @@ enum DrydockStatus {
   CANCELLED
 }
 
+// Pre-drydock plan review workflow (DRAFT → SUBMITTED → APPROVED | REVISION_REQUIRED → REVISED → SUBMITTED …)
+enum PlanStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REVISION_REQUIRED
+  REVISED
+}
+
+enum JobOrderStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
 enum BunkerGrade {
   VLSFO
   LSMFO
@@ -154,8 +170,12 @@ model User {
   closedNcrs           AuditNcr[]          @relation("NcrClosedBy")
   conductedDrills      SafetyDrill[]
   opexLogs             FuelOpexLog[]
-  createdDrydockJobs   DrydockJob[]        @relation("DrydockCreatedBy")
-  createdBunkerEntries BunkerEntry[]       @relation("BunkerCreatedBy")
+  createdDrydockJobs     DrydockJob[]   @relation("DrydockCreatedBy")
+  submittedDrydockPlans  DrydockJob[]   @relation("DrydockPlanSubmittedBy")
+  reviewedDrydockPlans   DrydockJob[]   @relation("DrydockPlanReviewedBy")
+  revisedDrydockPlans    DrydockJob[]   @relation("DrydockPlanRevisedBy")
+  releasedDrydockJobs    DrydockJob[]   @relation("DrydockReleasedBy")
+  createdBunkerEntries   BunkerEntry[]  @relation("BunkerCreatedBy")
   roleChangeRequests   RoleChangeRequest[] @relation("RoleChangeRequestUser")
   submittedRoleChanges RoleChangeRequest[] @relation("RoleChangeRequestedBy")
   approvedRoleChanges  RoleChangeRequest[] @relation("RoleChangeApprovedBy")
@@ -437,19 +457,62 @@ model DrydockJob {
   plannedEndDate   DateTime      @db.Date
   actualStartDate  DateTime?     @db.Date
   actualEndDate    DateTime?     @db.Date
-  estimatedCost    Decimal       @default(0) @db.Decimal(12, 2)
-  actualCost       Decimal?      @db.Decimal(12, 2)
-  opexLogId        String?       @unique
-  opexLog          FuelOpexLog?  @relation(fields: [opexLogId], references: [id], onDelete: SetNull)
-  notes            String?
-  createdById      String?
-  createdBy        User?         @relation("DrydockCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+
+  // Pre-drydock plan review workflow
+  planStatus     PlanStatus @default(DRAFT)
+  submittedAt    DateTime?
+  submittedById  String?
+  submittedBy    User?      @relation("DrydockPlanSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  reviewedAt     DateTime?
+  reviewedById   String?
+  reviewedBy     User?      @relation("DrydockPlanReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewComments String?
+  revisionCount  Int        @default(0)
+  revisedAt      DateTime?
+  revisedById    String?
+  revisedBy      User?      @relation("DrydockPlanRevisedBy", fields: [revisedById], references: [id], onDelete: SetNull)
+
+  // Release (archive into Drydock History)
+  releasedAt   DateTime?
+  releasedById String?
+  releasedBy   User?     @relation("DrydockReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
+
+  opexLogId   String?      @unique
+  opexLog     FuelOpexLog? @relation(fields: [opexLogId], references: [id], onDelete: SetNull)
+  notes       String?
+  createdById String?
+  createdBy   User?        @relation("DrydockCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  jobOrders   JobOrder[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 
   @@index([vesselId, status])
   @@index([status, plannedStartDate])
   @@index([createdById])
+  @@index([releasedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Job orders: planned repair work items under a drydock job, sequenced by
+// repair order. Job-level cost totals are derived from these rows.
+// ---------------------------------------------------------------------------
+
+model JobOrder {
+  id            String         @id @default(cuid())
+  jobId         String
+  job           DrydockJob     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  sequence      Int            @default(1)
+  name          String
+  description   String?
+  status        JobOrderStatus @default(PLANNED)
+  estimatedCost Decimal        @default(0) @db.Decimal(12, 2)
+  actualCost    Decimal?       @db.Decimal(12, 2)
+  notes         String?
+  revisedAt     DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([jobId, sequence])
 }
 
 // ---------------------------------------------------------------------------

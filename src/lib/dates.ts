@@ -158,3 +158,85 @@ export function lastNMonthKeys(n: number): string[] {
 export function currentYear(): number {
   return Number(todayIso().slice(0, 4));
 }
+
+/** Weekday initials indexed by ISO weekday with Monday = 0 … Sunday = 6. */
+export const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"] as const;
+
+/** Monday-based weekday index (0 = Monday … 6 = Sunday) for a date-only value (UTC). */
+export function mondayIndex(value: Date | string): number {
+  const d = typeof value === "string" ? parseDateOnly(value) : value;
+  return (d.getUTCDay() + 6) % 7;
+}
+
+/** Monday on or before the given date (UTC midnight). Weeks start on Monday (Philippines standard). */
+export function startOfWeekMonday(value: Date | string): Date {
+  const d = typeof value === "string" ? parseDateOnly(value) : new Date(value.getTime());
+  d.setUTCDate(d.getUTCDate() - mondayIndex(d));
+  return d;
+}
+
+/** Monday on or before the given date as YYYY-MM-DD. */
+export function weekStartIso(value: Date | string): string {
+  return toIsoDate(startOfWeekMonday(value));
+}
+
+export type DayCell = {
+  iso: string;
+  day: number;
+  weekday: string; // single-letter weekday, Monday-first: M T W T F S S
+  weekdayIndex: number; // 0 = Monday … 6 = Sunday
+  dayLabel: string; // e.g. "23 W"
+  inYear: boolean;
+};
+
+export type WeekRow = {
+  weekStart: string; // Monday YYYY-MM-DD (may fall in the previous year)
+  weekNumber: number; // ISO week number of the Monday
+  days: DayCell[]; // always 7 cells, Monday → Sunday
+};
+
+function isoWeekNumber(date: Date): number {
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+}
+
+/**
+ * Full-year week grid: rows start on the Monday on or before 1 January and
+ * run through the week containing 31 December. Each day cell exposes the
+ * "day + weekday letter" label (e.g. "23 W") and whether it falls in the year.
+ */
+export function yearWeekGrid(year: number): WeekRow[] {
+  const yearStart = new Date(Date.UTC(year, 0, 1));
+  const yearEnd = new Date(Date.UTC(year, 11, 31));
+  const firstMonday = startOfWeekMonday(yearStart);
+  const lastMonday = startOfWeekMonday(yearEnd);
+  const rows: WeekRow[] = [];
+  for (let ms = firstMonday.getTime(); ms <= lastMonday.getTime(); ms += 7 * 86_400_000) {
+    const monday = new Date(ms);
+    const days: DayCell[] = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(ms + i * 86_400_000);
+      const iso = d.toISOString().slice(0, 10);
+      const day = d.getUTCDate();
+      const weekdayIndex = i;
+      const weekday = WEEKDAY_LETTERS[i];
+      days.push({
+        iso,
+        day,
+        weekday,
+        weekdayIndex,
+        dayLabel: `${day} ${weekday}`,
+        inYear: d.getUTCFullYear() === year,
+      });
+    }
+    rows.push({
+      weekStart: monday.toISOString().slice(0, 10),
+      weekNumber: isoWeekNumber(monday),
+      days,
+    });
+  }
+  return rows;
+}

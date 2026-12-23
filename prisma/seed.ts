@@ -13,7 +13,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import bcrypt from "bcryptjs";
-import { Prisma, PrismaClient, type BunkerGrade, type DrydockStatus } from "@prisma/client";
+import { Prisma, PrismaClient, type BunkerGrade, type DrydockStatus, type JobOrderStatus, type PlanStatus } from "@prisma/client";
 import { jsPDF } from "jspdf";
 
 const prisma = new PrismaClient();
@@ -679,77 +679,194 @@ async function main() {
   await prisma.fuelOpexLog.createMany({ data: opex });
 
   // -------------------------------------------------------------------------
-  // Drydock jobs — completed, in-progress and planned (planned vs. actual)
+  // Drydock jobs — released (history), in-progress and draft pre-drydock plan
   // -------------------------------------------------------------------------
   const drydockSeed: {
     n: number;
     yard: string;
     scope: string;
     status: DrydockStatus;
+    planStatus: PlanStatus;
     plannedStart: Date;
     plannedEnd: Date;
     actualStart: Date | null;
     actualEnd: Date | null;
-    estimatedCost: number;
-    actualCost: number | null;
     notes: string;
-    by: string;
+    createdBy: string;
+    submittedBy?: string;
+    submittedAt?: Date;
+    reviewedBy?: string;
+    reviewedAt?: Date;
+    reviewComments?: string;
+    revisionCount?: number;
+    revisedBy?: string;
+    revisedAt?: Date;
+    releasedBy?: string;
+    releasedAt?: Date;
+    orders: {
+      name: string;
+      description: string;
+      estimated: number;
+      actual?: number | null;
+      status?: JobOrderStatus;
+      notes?: string;
+    }[];
   }[] = [
     {
       n: 1,
       yard: "Keppel Batangas Shipyard",
       scope: "Hull blasting and repainting, sea chest cleaning, anode renewal, tail shaft survey and class special survey items.",
       status: "COMPLETED",
+      planStatus: "APPROVED",
       plannedStart: dateAt(-140),
       plannedEnd: dateAt(-122),
       actualStart: dateAt(-141),
       actualEnd: dateAt(-119),
-      estimatedCost: 4800000,
-      actualCost: 5125000,
-      notes: "Two-day extension for additional anode replacement (placeholder).",
-      by: fleetManager.id,
+      notes: "Two-day extension for additional anode replacement; released to Drydock History (placeholder).",
+      createdBy: fleetManager.id,
+      submittedBy: fleetManager.id,
+      submittedAt: dateAt(-170),
+      reviewedBy: superintendent.id,
+      reviewedAt: dateAt(-160),
+      reviewComments: "Add the extra anode renewal allowance and revise the hull painting estimate.",
+      revisionCount: 1,
+      revisedBy: fleetManager.id,
+      revisedAt: dateAt(-166),
+      releasedBy: fleetManager.id,
+      releasedAt: dateAt(-117),
+      orders: [
+        {
+          name: "Hull blasting and repainting",
+          description: "Full hull blast to Sa 2.5, spot primer and two-coat antifouling system.",
+          estimated: 1850000,
+          actual: 1980000,
+          status: "COMPLETED",
+        },
+        {
+          name: "Sea chest cleaning and anode renewal",
+          description: "Sea chest grid cleaning, zinc anode renewal (additional 18 anodes during dock).",
+          estimated: 1150000,
+          actual: 1365000,
+          status: "COMPLETED",
+          notes: "Extra anodes approved by the Fleet Manager during dock.",
+        },
+        {
+          name: "Tail shaft survey and class special survey items",
+          description: "Tail shaft withdrawal, clearance measurement and class survey attendance.",
+          estimated: 1100000,
+          actual: 1100000,
+          status: "COMPLETED",
+        },
+        {
+          name: "Deck machinery and lifeboat servicing",
+          description: "Windlass brake renewal, lifeboat davit greasing and annual servicing.",
+          estimated: 700000,
+          actual: 680000,
+          status: "COMPLETED",
+        },
+      ],
     },
     {
       n: 2,
       yard: "Keppel Batangas Shipyard",
       scope: "Ramp hydraulic cylinder overhaul, ramp door seal renewal, main engine top overhaul and auxiliary generator servicing.",
       status: "IN_PROGRESS",
+      planStatus: "APPROVED",
       plannedStart: dateAt(-8),
       plannedEnd: dateAt(12),
       actualStart: dateAt(-6),
       actualEnd: null,
-      estimatedCost: 2650000,
-      actualCost: null,
-      notes: "Vessel moved to Drydock status while the job is in progress (placeholder).",
-      by: superintendent.id,
+      notes: "Vessel moved to Drydock status by the Fleet Manager while the job is in progress (placeholder).",
+      createdBy: fleetManager.id,
+      submittedBy: fleetManager.id,
+      submittedAt: dateAt(-21),
+      reviewedBy: superintendent.id,
+      reviewedAt: dateAt(-18),
+      reviewComments: "Approved as submitted.",
+      releasedBy: undefined,
+      orders: [
+        {
+          name: "Ramp hydraulic cylinder overhaul",
+          description: "Cylinder removal, seal kit renewal, honing and load test.",
+          estimated: 980000,
+          actual: 620000,
+          status: "IN_PROGRESS",
+          notes: "Yard progress billing received for cylinder overhaul.",
+        },
+        {
+          name: "Ramp door seal renewal",
+          description: "Rubber seal replacement and watertightness test.",
+          estimated: 420000,
+          status: "PLANNED",
+        },
+        {
+          name: "Main engine top overhaul",
+          description: "Cylinder head overhaul, injector testing and turbocharger cleaning.",
+          estimated: 850000,
+          status: "PLANNED",
+        },
+        {
+          name: "Auxiliary generator servicing",
+          description: "500-hour service on both auxiliary generators, filters and lube oil change.",
+          estimated: 400000,
+          status: "PLANNED",
+        },
+      ],
     },
     {
       n: 3,
       yard: "Subic Drydock & Marine Services",
       scope: "Annual hull inspection, propeller polishing, lifeboat davit load test and fire main pressure test.",
       status: "PLANNED",
+      planStatus: "DRAFT",
       plannedStart: dateAt(5),
       plannedEnd: dateAt(25),
       actualStart: null,
       actualEnd: null,
-      estimatedCost: 1250000,
-      actualCost: null,
-      notes: "Dock slot reserved; final work list pending class confirmation (placeholder).",
-      by: fleetManager.id,
+      notes: "Dock slot reserved; pre-drydock plan being prepared for Drydock Superintendent review (placeholder).",
+      createdBy: superintendent.id,
+      orders: [
+        {
+          name: "Annual hull inspection",
+          description: "Class annual survey attendance, hull thickness gauging and close-up survey.",
+          estimated: 480000,
+          status: "PLANNED",
+        },
+        {
+          name: "Propeller polishing",
+          description: "Underwater propeller polishing by specialist contractor.",
+          estimated: 220000,
+          status: "PLANNED",
+        },
+        {
+          name: "Lifeboat davit load test",
+          description: "Annual davit load test and brake adjustment with certificates.",
+          estimated: 275000,
+          status: "PLANNED",
+        },
+        {
+          name: "Fire main pressure test",
+          description: "Fire main hydrostatic test, valve overhaul and hose renewal.",
+          estimated: 275000,
+          status: "PLANNED",
+        },
+      ],
     },
   ];
   for (const j of drydockSeed) {
     const jobNumber = `DD-${year}-${String(j.n).padStart(3, "0")}`;
+    const actualTotal = j.orders.reduce((sum, o) => sum + (o.actual ?? 0), 0);
+    const hasActual = j.orders.some((o) => o.actual !== null && o.actual !== undefined);
     let opexLogId: string | null = null;
-    if (j.actualCost !== null && j.actualCost > 0) {
+    if (hasActual && actualTotal > 0) {
       const log = await prisma.fuelOpexLog.create({
         data: {
           vesselId: vessel.id,
           entryDate: j.actualEnd ?? j.actualStart ?? j.plannedEnd,
           category: "DRYDOCK",
-          amount: new Prisma.Decimal(j.actualCost),
+          amount: new Prisma.Decimal(actualTotal),
           notes: `Drydock ${jobNumber} — ${j.yard}: ${j.scope}`.slice(0, 500),
-          createdById: j.by,
+          createdById: j.createdBy,
         },
         select: { id: true },
       });
@@ -766,11 +883,31 @@ async function main() {
         plannedEndDate: j.plannedEnd,
         actualStartDate: j.actualStart,
         actualEndDate: j.actualEnd,
-        estimatedCost: new Prisma.Decimal(j.estimatedCost),
-        actualCost: j.actualCost !== null ? new Prisma.Decimal(j.actualCost) : null,
+        planStatus: j.planStatus,
+        submittedAt: j.submittedAt ?? null,
+        submittedById: j.submittedBy ?? null,
+        reviewedAt: j.reviewedAt ?? null,
+        reviewedById: j.reviewedBy ?? null,
+        reviewComments: j.reviewComments ?? null,
+        revisionCount: j.revisionCount ?? 0,
+        revisedAt: j.revisedAt ?? null,
+        revisedById: j.revisedBy ?? null,
+        releasedAt: j.releasedAt ?? null,
+        releasedById: j.releasedBy ?? null,
         opexLogId,
         notes: j.notes,
-        createdById: j.by,
+        createdById: j.createdBy,
+        jobOrders: {
+          create: j.orders.map((o, idx) => ({
+            sequence: idx + 1,
+            name: o.name,
+            description: o.description,
+            status: o.status ?? "PLANNED",
+            estimatedCost: new Prisma.Decimal(o.estimated),
+            actualCost: o.actual !== null && o.actual !== undefined ? new Prisma.Decimal(o.actual) : null,
+            notes: o.notes ?? null,
+          })),
+        },
       },
     });
   }

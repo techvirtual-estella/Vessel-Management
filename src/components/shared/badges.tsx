@@ -7,15 +7,19 @@ import {
   CERT_STATUS_DOT_CLASSES,
   CERT_STATUS_LABELS,
   DRYDOCK_STATUS_LABELS,
+  JOB_ORDER_STATUS_LABELS,
   NCR_STATUS_LABELS,
   OPEX_CATEGORY_LABELS,
+  PLAN_STATUS_LABELS,
   SEVERITY_LABELS,
   VESSEL_STATUS_LABELS,
   WORK_ORDER_STATUS_LABELS,
   type AuditTypeKey,
   type BunkerGradeKey,
   type DrydockStatusKey,
+  type JobOrderStatusKey,
   type NcrStatusKey,
+  type PlanStatusKey,
   type OpexCategoryKey,
   type SeverityKey,
   type VesselStatusKey,
@@ -162,6 +166,39 @@ export function DrydockStatusBadge({ status }: { status: string }) {
   return (
     <Pill tone={DRYDOCK_TONES[key] ?? "slate"} dot={key === "IN_PROGRESS"}>
       {DRYDOCK_STATUS_LABELS[key] ?? status}
+    </Pill>
+  );
+}
+
+const PLAN_TONES: Record<PlanStatusKey, Tone> = {
+  DRAFT: "slate",
+  SUBMITTED: "yellow",
+  APPROVED: "green",
+  REVISION_REQUIRED: "orange",
+  REVISED: "teal",
+};
+
+export function PlanStatusBadge({ status }: { status: string }) {
+  const key = status as PlanStatusKey;
+  return (
+    <Pill tone={PLAN_TONES[key] ?? "slate"} dot={key === "SUBMITTED" || key === "REVISION_REQUIRED"}>
+      {PLAN_STATUS_LABELS[key] ?? status}
+    </Pill>
+  );
+}
+
+const JOB_ORDER_TONES: Record<JobOrderStatusKey, Tone> = {
+  PLANNED: "slate",
+  IN_PROGRESS: "blue",
+  COMPLETED: "green",
+  CANCELLED: "slate",
+};
+
+export function JobOrderStatusBadge({ status }: { status: string }) {
+  const key = status as JobOrderStatusKey;
+  return (
+    <Pill tone={JOB_ORDER_TONES[key] ?? "slate"} dot={key === "IN_PROGRESS"}>
+      {JOB_ORDER_STATUS_LABELS[key] ?? status}
     </Pill>
   );
 }

@@ -59,7 +59,7 @@ export async function saveOpexAction(fd: FormData): Promise<ActionResult<{ id: s
       }
       if (existing.drydockJob) {
         throw new ActionError(
-          `This entry was auto-posted from drydock job ${existing.drydockJob.jobNumber}. Edit or delete the drydock job there to keep both in sync.`,
+          `This entry was auto-posted from the job orders of drydock job ${existing.drydockJob.jobNumber}. Update the actual job-order costs there to keep both in sync.`,
         );
       }
       await prisma.fuelOpexLog.update({
@@ -111,7 +111,7 @@ export async function deleteOpexAction(id: string): Promise<ActionResult<{ id: s
     }
     if (existing.drydockJob) {
       throw new ActionError(
-        `This entry was auto-posted from drydock job ${existing.drydockJob.jobNumber}. Delete the drydock job there to remove both.`,
+        `This entry was auto-posted from the job orders of drydock job ${existing.drydockJob.jobNumber}. Delete the drydock job there to remove both.`,
       );
     }
     await prisma.fuelOpexLog.delete({ where: { id } });

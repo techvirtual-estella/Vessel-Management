@@ -167,6 +167,27 @@ export const DRYDOCK_STATUS_SOLID_CLASSES: Record<DrydockStatusKey, string> = {
   CANCELLED: "bg-slate-400",
 };
 
+/** Pre-drydock plan review workflow: DRAFT → SUBMITTED → APPROVED | REVISION_REQUIRED → REVISED → SUBMITTED … */
+export const PLAN_STATUSES = ["DRAFT", "SUBMITTED", "APPROVED", "REVISION_REQUIRED", "REVISED"] as const;
+export type PlanStatusKey = (typeof PLAN_STATUSES)[number];
+export const PLAN_STATUS_LABELS: Record<PlanStatusKey, string> = {
+  DRAFT: "Draft",
+  SUBMITTED: "Submitted",
+  APPROVED: "Approved",
+  REVISION_REQUIRED: "Revision required",
+  REVISED: "Revised",
+};
+
+/** Job orders: planned repair work items under a drydock job, sequenced by repair order. */
+export const JOB_ORDER_STATUSES = ["PLANNED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
+export type JobOrderStatusKey = (typeof JOB_ORDER_STATUSES)[number];
+export const JOB_ORDER_STATUS_LABELS: Record<JobOrderStatusKey, string> = {
+  PLANNED: "Planned",
+  IN_PROGRESS: "In progress",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+};
+
 export const BUNKER_GRADES = ["VLSFO", "LSMFO", "MGO", "MDO", "IFO380", "OTHER"] as const;
 export type BunkerGradeKey = (typeof BUNKER_GRADES)[number];
 export const BUNKER_GRADE_META: Record<

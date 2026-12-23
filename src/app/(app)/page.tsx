@@ -238,7 +238,8 @@ export default async function DashboardPage() {
     }),
     prisma.auditLog.count(),
     prisma.drydockJob.findMany({
-      where: { status: { in: ["PLANNED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] } },
+      // Released jobs are archived in Drydock History and leave the active dashboard.
+      where: { releasedAt: null, status: { in: ["PLANNED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] } },
       include: { vessel: { select: { id: true, name: true } } },
       orderBy: [{ plannedStartDate: "asc" }],
     }),
