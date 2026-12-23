@@ -297,6 +297,8 @@ export function ReleaseVesselButton({
   openOrders,
   willComplete = false,
   completionDate = "",
+  disabled = false,
+  disabledReason,
   size = "sm",
   variant = "outline",
   label = "Release Vessel",
@@ -309,6 +311,9 @@ export function ReleaseVesselButton({
   willComplete?: boolean;
   /** Actual end date (YYYY-MM-DD) the job will get when auto-completed. */
   completionDate?: string;
+  /** Renders the button greyed out (no dialog) until every job order is complete. */
+  disabled?: boolean;
+  disabledReason?: string;
   size?: "default" | "sm";
   variant?: "default" | "outline" | "secondary";
   label?: string;
@@ -323,7 +328,14 @@ export function ReleaseVesselButton({
 
   return (
     <>
-      <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}>
+      <Button
+        type="button"
+        variant={variant}
+        size={size}
+        onClick={() => setOpen(true)}
+        disabled={disabled}
+        title={disabled ? disabledReason : undefined}
+      >
         <Ship className="size-3.5" />
         {label}
       </Button>

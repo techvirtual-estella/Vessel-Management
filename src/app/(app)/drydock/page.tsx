@@ -511,6 +511,8 @@ export default async function DrydockPage({
   // ===========================================================================
   if (selectedVessel) {
     const vesselJobs = filteredJobs;
+    // Jobs this vessel can release now: Completed, or every non-cancelled job order is Completed.
+    const releasableJobs = vesselJobs.filter((j) => j.status === "COMPLETED" || allOrdersDoneOf(j));
     const weekGrid = yearWeekGrid(year);
     const totalDays = weekGrid.length * 7;
     const gridStartMs = parseDateOnly(weekGrid[0].weekStart).getTime();
@@ -646,25 +648,57 @@ export default async function DrydockPage({
               </p>
             </div>
             <div className="flex flex-col items-start gap-1.5 sm:items-end">
-              <div
-                className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"
-                role="tablist"
-                aria-label="Drydock chart view"
-              >
-                <Link
-                  href={drillHref(selectedVessel.id, "plan")}
-                  className={cn(tabBase, view === "plan" ? tabPlanActive : tabPlanIdle)}
-                  aria-current={view === "plan" ? "page" : undefined}
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+                  role="tablist"
+                  aria-label="Drydock chart view"
                 >
-                  <CalendarRange className="size-3.5" /> Pre-drydock plan
-                </Link>
-                <Link
-                  href={drillHref(selectedVessel.id, "actual")}
-                  className={cn(tabBase, view === "actual" ? tabActualActive : tabActualIdle)}
-                  aria-current={view === "actual" ? "page" : undefined}
-                >
-                  <Wrench className="size-3.5" /> Actual drydock
-                </Link>
+                  <Link
+                    href={drillHref(selectedVessel.id, "plan")}
+                    className={cn(tabBase, view === "plan" ? tabPlanActive : tabPlanIdle)}
+                    aria-current={view === "plan" ? "page" : undefined}
+                  >
+                    <CalendarRange className="size-3.5" /> Pre-drydock plan
+                  </Link>
+                  <Link
+                    href={drillHref(selectedVessel.id, "actual")}
+                    className={cn(tabBase, view === "actual" ? tabActualActive : tabActualIdle)}
+                    aria-current={view === "actual" ? "page" : undefined}
+                  >
+                    <Wrench className="size-3.5" /> Actual drydock
+                  </Link>
+                </div>
+                {/* Release Vessel lives right of the Actual drydock toggle, shown only inside the Actual chart. */}
+                {view === "actual" && canManage && vesselJobs.length > 0 ? (
+                  releasableJobs.length > 0 ? (
+                    releasableJobs.map((job) => (
+                      <ReleaseVesselButton
+                        key={job.id}
+                        jobId={job.id}
+                        jobNumber={job.jobNumber}
+                        vesselName={selectedVessel.name}
+                        openOrders={openOrdersOf(job)}
+                        willComplete={job.status !== "COMPLETED"}
+                        completionDate={job.actualEndDate ? toIsoDate(job.actualEndDate) : today}
+                        label={releasableJobs.length > 1 ? `Release Vessel · ${job.jobNumber}` : "Release Vessel"}
+                        variant="default"
+                        size="default"
+                      />
+                    ))
+                  ) : (
+                    <ReleaseVesselButton
+                      jobId={vesselJobs[0].id}
+                      jobNumber={vesselJobs[0].jobNumber}
+                      vesselName={selectedVessel.name}
+                      openOrders={[]}
+                      disabled
+                      disabledReason="Complete every job order in the Actual drydock chart (or set the job to Completed via Edit job) to enable Release Vessel."
+                      variant="default"
+                      size="default"
+                    />
+                  )
+                ) : null}
               </div>
               <p className="text-[11px] text-slate-400">Every drydocked vessel can toggle between plan and actual.</p>
             </div>
@@ -900,7 +934,6 @@ export default async function DrydockPage({
               const activeOrders = orders.filter((o) => o.status !== "CANCELLED");
               // Smart release: a Completed job, or one whose non-cancelled job orders are all Completed.
               const allOrdersDone = activeOrders.length > 0 && activeOrders.every((o) => o.status === "COMPLETED");
-              const releaseReady = job.status === "COMPLETED" || allOrdersDone;
               const completionDate = actualEndIso || today;
               const daysSpentTotal = activeOrders.some((o) => o.daysSpent !== null)
                 ? activeOrders.reduce((sum, o) => sum + (o.daysSpent ?? 0), 0)
@@ -1017,16 +1050,6 @@ export default async function DrydockPage({
                           variant="outline"
                           size="sm"
                           label="Edit job"
-                        />
-                      ) : null}
-                      {canManage && releaseReady ? (
-                        <ReleaseVesselButton
-                          jobId={job.id}
-                          jobNumber={job.jobNumber}
-                          vesselName={job.vessel.name}
-                          openOrders={openOrdersOf(job)}
-                          willComplete={job.status !== "COMPLETED"}
-                          completionDate={completionDate}
                         />
                       ) : null}
                     </div>
@@ -1162,8 +1185,9 @@ export default async function DrydockPage({
                             <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" />
                             <span>
                               All job orders are complete — use{" "}
-                              <span className="font-semibold">Release Vessel</span> above to mark this drydock job
-                              Completed (actual end {formatDate(completionDate)}) and archive it in Drydock History.
+                              <span className="font-semibold">Release Vessel</span> beside the Actual drydock toggle
+                              above to mark this drydock job Completed (actual end {formatDate(completionDate)}) and
+                              archive it in Drydock History.
                             </span>
                           </div>
                         ) : null}
