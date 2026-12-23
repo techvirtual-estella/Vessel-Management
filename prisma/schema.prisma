@@ -112,6 +112,22 @@ enum RoleChangeStatus {
   REJECTED
 }
 
+enum DrydockStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum BunkerGrade {
+  VLSFO
+  LSMFO
+  MGO
+  MDO
+  IFO380
+  OTHER
+}
+
 // ---------------------------------------------------------------------------
 // Users
 // ---------------------------------------------------------------------------
@@ -138,6 +154,8 @@ model User {
   closedNcrs           AuditNcr[]          @relation("NcrClosedBy")
   conductedDrills      SafetyDrill[]
   opexLogs             FuelOpexLog[]
+  createdDrydockJobs   DrydockJob[]        @relation("DrydockCreatedBy")
+  createdBunkerEntries BunkerEntry[]       @relation("BunkerCreatedBy")
   roleChangeRequests   RoleChangeRequest[] @relation("RoleChangeRequestUser")
   submittedRoleChanges RoleChangeRequest[] @relation("RoleChangeRequestedBy")
   approvedRoleChanges  RoleChangeRequest[] @relation("RoleChangeApprovedBy")
@@ -171,27 +189,29 @@ model RoleChangeRequest {
 // ---------------------------------------------------------------------------
 
 model Vessel {
-  id             String       @id @default(cuid())
-  name           String
-  imoNumber      String?      @unique
-  callSign       String?
-  type           VesselType   @default(RORO)
-  status         VesselStatus @default(IN_SERVICE)
-  grossTonnage   Decimal?     @db.Decimal(10, 2)
-  mainEngineMake String?
+  id              String       @id @default(cuid())
+  name            String
+  imoNumber       String?      @unique
+  callSign        String?
+  type            VesselType   @default(RORO)
+  status          VesselStatus @default(IN_SERVICE)
+  grossTonnage    Decimal?     @db.Decimal(10, 2)
+  mainEngineMake  String?
   mainEngineModel String?
-  auxGenerators  String?
-  yearBuilt      Int?
-  notes          String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  auxGenerators   String?
+  yearBuilt       Int?
+  notes           String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 
-  certificates Certificate[]
-  equipment    Equipment[]
-  defects      DefectWorkOrder[]
-  audits       AuditNcr[]
-  drills       SafetyDrill[]
-  opexLogs     FuelOpexLog[]
+  certificates  Certificate[]
+  equipment     Equipment[]
+  defects       DefectWorkOrder[]
+  audits        AuditNcr[]
+  drills        SafetyDrill[]
+  opexLogs      FuelOpexLog[]
+  drydockJobs   DrydockJob[]
+  bunkerEntries BunkerEntry[]
 }
 
 // ---------------------------------------------------------------------------
@@ -312,25 +332,25 @@ model DefectWorkOrder {
 // ---------------------------------------------------------------------------
 
 model AuditNcr {
-  id              String     @id @default(cuid())
-  ncrNumber       String     @unique
-  vesselId        String
-  vessel          Vessel     @relation(fields: [vesselId], references: [id], onDelete: Restrict)
-  auditType       AuditType  @default(INTERNAL)
-  finding         String
-  severity        Severity   @default(MEDIUM)
-  assignedToId    String?
-  assignedTo      User?      @relation("NcrAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
-  dueDate         DateTime   @db.Date
-  status          NcrStatus  @default(OPEN)
-  rootCause       String?
+  id               String    @id @default(cuid())
+  ncrNumber        String    @unique
+  vesselId         String
+  vessel           Vessel    @relation(fields: [vesselId], references: [id], onDelete: Restrict)
+  auditType        AuditType @default(INTERNAL)
+  finding          String
+  severity         Severity  @default(MEDIUM)
+  assignedToId     String?
+  assignedTo       User?     @relation("NcrAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  dueDate          DateTime  @db.Date
+  status           NcrStatus @default(OPEN)
+  rootCause        String?
   correctiveAction String?
-  closedAt        DateTime?
-  closedById      String?
-  closedBy        User?      @relation("NcrClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
-  closureNotes    String?
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  closedAt         DateTime?
+  closedById       String?
+  closedBy         User?     @relation("NcrClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  closureNotes     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   evidence NcrEvidence[]
 
@@ -359,16 +379,16 @@ model NcrEvidence {
 // ---------------------------------------------------------------------------
 
 model SafetyDrill {
-  id            String     @id @default(cuid())
+  id            String    @id @default(cuid())
   vesselId      String
-  vessel        Vessel     @relation(fields: [vesselId], references: [id], onDelete: Restrict)
+  vessel        Vessel    @relation(fields: [vesselId], references: [id], onDelete: Restrict)
   drillType     DrillType
-  completedDate DateTime   @db.Date
-  scheduledDate DateTime?  @db.Date
+  completedDate DateTime  @db.Date
+  scheduledDate DateTime? @db.Date
   conductedById String?
-  conductedBy   User?      @relation(fields: [conductedById], references: [id], onDelete: SetNull)
+  conductedBy   User?     @relation(fields: [conductedById], references: [id], onDelete: SetNull)
   remarks       String?
-  createdAt     DateTime   @default(now())
+  createdAt     DateTime  @default(now())
 
   @@index([vesselId, drillType, completedDate])
   @@index([scheduledDate])
@@ -393,8 +413,71 @@ model FuelOpexLog {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
+  bunkerEntry BunkerEntry?
+  drydockJob  DrydockJob?
+
   @@index([vesselId, entryDate])
   @@index([category])
+  @@index([createdById])
+}
+
+// ---------------------------------------------------------------------------
+// Drydock jobs (planned vs. actual timeline for the Gantt view)
+// ---------------------------------------------------------------------------
+
+model DrydockJob {
+  id               String        @id @default(cuid())
+  jobNumber        String        @unique
+  vesselId         String
+  vessel           Vessel        @relation(fields: [vesselId], references: [id], onDelete: Restrict)
+  yard             String
+  scope            String
+  status           DrydockStatus @default(PLANNED)
+  plannedStartDate DateTime      @db.Date
+  plannedEndDate   DateTime      @db.Date
+  actualStartDate  DateTime?     @db.Date
+  actualEndDate    DateTime?     @db.Date
+  estimatedCost    Decimal       @default(0) @db.Decimal(12, 2)
+  actualCost       Decimal?      @db.Decimal(12, 2)
+  opexLogId        String?       @unique
+  opexLog          FuelOpexLog?  @relation(fields: [opexLogId], references: [id], onDelete: SetNull)
+  notes            String?
+  createdById      String?
+  createdBy        User?         @relation("DrydockCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([vesselId, status])
+  @@index([status, plannedStartDate])
+  @@index([createdById])
+}
+
+// ---------------------------------------------------------------------------
+// Bunkering logs (fuel purchase records, auto-posted to OPEX FUEL)
+// ---------------------------------------------------------------------------
+
+model BunkerEntry {
+  id          String       @id @default(cuid())
+  vesselId    String
+  vessel      Vessel       @relation(fields: [vesselId], references: [id], onDelete: Restrict)
+  bunkerDate  DateTime     @db.Date
+  port        String
+  grade       BunkerGrade  @default(VLSFO)
+  quantityMt  Decimal      @db.Decimal(10, 2)
+  pricePerMt  Decimal      @db.Decimal(12, 2)
+  totalCost   Decimal      @db.Decimal(14, 2)
+  supplier    String?
+  reference   String?
+  remarks     String?
+  opexLogId   String?      @unique
+  opexLog     FuelOpexLog? @relation(fields: [opexLogId], references: [id], onDelete: SetNull)
+  createdById String?
+  createdBy   User?        @relation("BunkerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([vesselId, bunkerDate])
+  @@index([bunkerDate])
   @@index([createdById])
 }
 
@@ -429,7 +512,7 @@ model Setting {
 
 model DigestRun {
   id           String   @id @default(cuid())
-  runDate      DateTime @unique @db.Date @default(dbgenerated("CURRENT_DATE"))
+  runDate      DateTime @unique @default(dbgenerated("CURRENT_DATE")) @db.Date
   ranAt        DateTime @default(now())
   trigger      String
   matchedCount Int

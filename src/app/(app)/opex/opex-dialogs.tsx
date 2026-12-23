@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { CheckCircle2, FileSpreadsheet, FileUp, Loader2, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, FileSpreadsheet, FileUp, Link2, Loader2, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { deleteOpexAction, importOpexAction, saveOpexAction, type OpexImportRow } from "@/actions/opex";
 import { Field } from "@/components/shared/field";
@@ -43,6 +44,7 @@ export type OpexEntryRow = {
   amount: number;
   liters: number | null;
   notes: string;
+  autoPostedFrom?: "bunkering" | "drydock" | null;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -201,6 +203,25 @@ export function OpexRowActions({
 }) {
   const [deleting, setDeleting] = useState(false);
   const { busy, run } = useAction();
+
+  if (entry.autoPostedFrom) {
+    const isBunker = entry.autoPostedFrom === "bunkering";
+    return (
+      <div className="flex justify-end">
+        <Link
+          href={isBunker ? "/bunkering" : "/drydock"}
+          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium whitespace-nowrap text-teal-700 transition-colors hover:bg-white hover:underline"
+          title={
+            isBunker
+              ? "Auto-posted from Bunkering Logs — edit or delete the bunker record there"
+              : "Auto-posted from a Drydock job — edit or delete the job there"
+          }
+        >
+          <Link2 className="size-3" /> {isBunker ? "Bunkering (linked)" : "Drydock (linked)"}
+        </Link>
+      </div>
+    );
+  }
 
   if (!canManage) return <span className="text-xs text-slate-400">—</span>;
 

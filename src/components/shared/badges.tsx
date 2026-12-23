@@ -2,15 +2,19 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import {
   AUDIT_TYPE_LABELS,
+  BUNKER_GRADE_META,
   CERT_STATUS_CLASSES,
   CERT_STATUS_DOT_CLASSES,
   CERT_STATUS_LABELS,
+  DRYDOCK_STATUS_LABELS,
   NCR_STATUS_LABELS,
   OPEX_CATEGORY_LABELS,
   SEVERITY_LABELS,
   VESSEL_STATUS_LABELS,
   WORK_ORDER_STATUS_LABELS,
   type AuditTypeKey,
+  type BunkerGradeKey,
+  type DrydockStatusKey,
   type NcrStatusKey,
   type OpexCategoryKey,
   type SeverityKey,
@@ -144,6 +148,31 @@ const OPEX_TONES: Record<OpexCategoryKey, Tone> = {
 export function OpexCategoryBadge({ category }: { category: string }) {
   const key = category as OpexCategoryKey;
   return <Pill tone={OPEX_TONES[key] ?? "slate"}>{OPEX_CATEGORY_LABELS[key] ?? category}</Pill>;
+}
+
+const DRYDOCK_TONES: Record<DrydockStatusKey, Tone> = {
+  PLANNED: "teal",
+  IN_PROGRESS: "blue",
+  COMPLETED: "green",
+  CANCELLED: "slate",
+};
+
+export function DrydockStatusBadge({ status }: { status: string }) {
+  const key = status as DrydockStatusKey;
+  return (
+    <Pill tone={DRYDOCK_TONES[key] ?? "slate"} dot={key === "IN_PROGRESS"}>
+      {DRYDOCK_STATUS_LABELS[key] ?? status}
+    </Pill>
+  );
+}
+
+export function BunkerGradeBadge({ grade }: { grade: string }) {
+  const key = grade as BunkerGradeKey;
+  return (
+    <span className="inline-flex h-5 items-center rounded-md bg-slate-100 px-1.5 font-mono text-[11px] font-medium whitespace-nowrap text-slate-700">
+      {BUNKER_GRADE_META[key]?.shortLabel ?? grade}
+    </span>
+  );
 }
 
 export function AuditTypeBadge({ auditType }: { auditType: string }) {

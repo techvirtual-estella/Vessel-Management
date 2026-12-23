@@ -22,8 +22,8 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
 export const ROLE_DESCRIPTIONS: Record<RoleKey, string> = {
   SYSTEM_ADMIN: "Manages user accounts, portal settings and the expiry digest. Full access to every module.",
   EXECUTIVE: "Read-only view of dashboards and all records. Approves or rejects pending work orders.",
-  FLEET_MANAGER: "Oversees fleet operations: vessels, certificates, equipment, work orders and OPEX. Can approve work orders.",
-  TECHNICAL_SUPERINTENDENT: "Manages equipment, defects, work orders and fuel/OPEX entries. Submits work orders for approval.",
+  FLEET_MANAGER: "Oversees fleet operations: vessels, certificates, equipment, work orders, drydocking, bunkering and OPEX. Can approve work orders.",
+  TECHNICAL_SUPERINTENDENT: "Manages equipment, defects, work orders, drydock jobs, bunkering and fuel/OPEX entries. Submits work orders for approval.",
   SAFETY_COMPLIANCE: "Manages audits, NCRs, corrective actions and safety drill logs.",
   DOCUMENT_CONTROLLER: "Maintains vessel profiles and the certificate vault (uploads, renewals, archiving).",
 };
@@ -142,6 +142,58 @@ export const OPEX_CATEGORY_LABELS: Record<OpexCategoryKey, string> = {
   CREW: "Crew",
   OTHER: "Other",
 };
+
+export const DRYDOCK_STATUSES = ["PLANNED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
+export type DrydockStatusKey = (typeof DRYDOCK_STATUSES)[number];
+export const DRYDOCK_STATUS_LABELS: Record<DrydockStatusKey, string> = {
+  PLANNED: "Planned",
+  IN_PROGRESS: "In Progress",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+};
+
+// Tailwind class strings for the Gantt bars and status badges (full strings so JIT picks them up).
+export const DRYDOCK_STATUS_BAR_CLASSES: Record<DrydockStatusKey, string> = {
+  PLANNED: "bg-teal-100 text-teal-900 ring-teal-400",
+  IN_PROGRESS: "bg-blue-100 text-blue-900 ring-blue-400",
+  COMPLETED: "bg-emerald-100 text-emerald-900 ring-emerald-400",
+  CANCELLED: "bg-slate-100 text-slate-500 ring-slate-300",
+};
+
+export const DRYDOCK_STATUS_SOLID_CLASSES: Record<DrydockStatusKey, string> = {
+  PLANNED: "bg-teal-500",
+  IN_PROGRESS: "bg-blue-500",
+  COMPLETED: "bg-emerald-500",
+  CANCELLED: "bg-slate-400",
+};
+
+export const BUNKER_GRADES = ["VLSFO", "LSMFO", "MGO", "MDO", "IFO380", "OTHER"] as const;
+export type BunkerGradeKey = (typeof BUNKER_GRADES)[number];
+export const BUNKER_GRADE_META: Record<
+  BunkerGradeKey,
+  { label: string; shortLabel: string; litersPerMt: number }
+> = {
+  VLSFO: { label: "VLSFO — Very Low Sulphur Fuel Oil", shortLabel: "VLSFO", litersPerMt: 1010 },
+  LSMFO: { label: "LSMFO — Low Sulphur Marine Fuel Oil", shortLabel: "LSMFO", litersPerMt: 1009 },
+  MGO: { label: "MGO — Marine Gas Oil", shortLabel: "MGO", litersPerMt: 1176 },
+  MDO: { label: "MDO — Marine Diesel Oil", shortLabel: "MDO", litersPerMt: 1149 },
+  IFO380: { label: "IFO 380 — Intermediate Fuel Oil", shortLabel: "IFO380", litersPerMt: 1009 },
+  OTHER: { label: "Other", shortLabel: "Other", litersPerMt: 1000 },
+};
+export const BUNKER_GRADE_LABELS: Record<BunkerGradeKey, string> = {
+  VLSFO: BUNKER_GRADE_META.VLSFO.label,
+  LSMFO: BUNKER_GRADE_META.LSMFO.label,
+  MGO: BUNKER_GRADE_META.MGO.label,
+  MDO: BUNKER_GRADE_META.MDO.label,
+  IFO380: BUNKER_GRADE_META.IFO380.label,
+  OTHER: BUNKER_GRADE_META.OTHER.label,
+};
+
+/** Estimated liters per metric ton for each grade — used when a bunker entry posts to OPEX FUEL. */
+export function bunkerMetersToLiters(quantityMt: number, grade: BunkerGradeKey): number {
+  const factor = BUNKER_GRADE_META[grade]?.litersPerMt ?? 1000;
+  return Math.round(quantityMt * factor * 100) / 100;
+}
 
 export const CERT_DOC_TYPES = [
   "Certificate of Public Convenience",

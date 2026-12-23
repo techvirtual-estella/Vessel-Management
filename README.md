@@ -1,6 +1,6 @@
 # Vessel Management Portal
 
-An executive, shore-side vessel management portal for domestic RORO / passenger ferry operations. It centralises the certificate vault, defect and work-order approvals, audit findings (NCRs) with evidence, the safety-drill readiness matrix, fuel / OPEX tracking, and a complete audit trail — built for a small fleet (1–5 vessels, under 10 users) and designed to run locally on a Windows PC with Docker Desktop.
+An executive, shore-side vessel management portal for domestic RORO / passenger ferry operations. It centralises the certificate vault, defect and work-order approvals, audit findings (NCRs) with evidence, the safety-drill readiness matrix, drydocking, bunkering, fuel / OPEX tracking, and a complete audit trail — built for a small fleet (1–5 vessels, under 10 users) and designed to run locally on a Windows PC with Docker Desktop.
 
 Currency is Philippine pesos (₱); dates and scheduled jobs use **Asia/Manila**. The portal is published on **http://localhost:3001** by default — port 3000 is already used by another local container (Open WebUI) on this PC. The host port is controlled by `APP_PORT` in `.env`; the app always listens on port 3000 inside its container.
 
@@ -45,12 +45,14 @@ docker compose up -d --build         # rebuild and start after code changes
 
 | Module | Highlights |
 | --- | --- |
-| **Dashboard** | KPI strip (fleet, certificates needing attention, pending approvals, open NCRs, OPEX this month with delta, drill readiness), fleet grid with certificate health, certificates needing attention, one-click work-order approvals (reject requires a comment), recent activity feed, fleet-status export (CSV/PDF). |
+| **Dashboard** | Role-tailored `/` dashboard: every role sees the same data, but KPI cards and panels are ordered and emphasised for the signed-in role — Executive (fleet → OPEX/cost → pending approvals → NCR deadlines), Fleet Manager (fleet → drydock schedule → approvals → OPEX → work orders), Technical Superintendent (open work orders → drydock → fleet → OPEX), Safety / Compliance (NCR & audit deadlines → drill readiness → certificate expiries), Document Controller (certificate expiries → fleet → vault deadlines), System Admin (full view + system status panel). Panels: KPI strip (fleet, certificates needing attention, pending approvals, open NCRs, OPEX this month with delta, drill readiness), fleet grid with certificate health, certificates needing attention, one-click work-order approvals (reject requires a comment), OPEX-by-category breakdown, drydock schedule, NCR deadlines, drill readiness, recent activity feed, system status, fleet-status export (CSV/PDF). A role focus strip at the top names the signed-in role. |
 | **Vessels** | Register with search/status/type filters, add/edit vessel details, certificate health per vessel, next expiry, open items, export. Vessel profile page with KPIs, active certificates, recent work orders, equipment, particulars, open NCRs, drill status and notes; deep links into each module. |
 | **Certificates** | Private vault with PDF upload, version history (renewing creates version + 1 and archives the previous file — nothing is deleted), colour-coded expiry (Green > 90 days, Yellow 30–90, Orange < 30, Red expired), active/archived tabs, vessel/type/status/search filters, short-lived signed download links, export. |
 | **Defects & Maintenance** | Work orders: Reported → Pending Approval → In Progress / Rejected (comment required) → Closed (closure notes + actual cost); withdraw / reopen; high-value flag at or above the configurable threshold (default ₱50,000). Equipment register per vessel. Filters apply instantly (no Apply button; search debounces ~250 ms) and the vessel list narrows to vessels under the selected status/severity or equipment category. Exports follow the active filters. |
 | **Audits & NCRs** | NCR tracker (audit type, severity, finding, root cause, corrective / preventive action, owner, target closure, closure notes, evidence PDF/images with captions), overdue indicators, reopen, CSV/PDF export. Safety-drill readiness matrix (Fire 30d, Abandon Ship 30d, Enclosed Space 60d, Man Overboard / Collision-Grounding / Oil Spill / Other 90d) with due-soon / overdue status, quick log from each cell, and drill log. Top of page: month-switchable colour-coded operational calendar (`?month=YYYY-MM`) showing NCR due dates, safety drills (past and upcoming), certificate expiries within a −45/+60-day window and maintenance items; hover a day for details. |
-| **OPEX & Fuel** | Add/edit/delete fuel and operating-cost entries, CSV import with preview and per-row validation errors + template download, period (3/6/12 months) and vessel filters, KPIs (total OPEX, fuel spend, litres, blended ₱/L), fuel-per-month and stacked OPEX-by-category bar charts, export. |
+| **Drydock** | Drydock register (`DD-YYYY-NNN` job numbers) with year, vessel and status filters; create/edit dialog with shipyard, scope, planned dates, actual dates, estimated and actual cost; **CSS-grid Gantt timeline** (vessel lanes, Jan–Dec month columns, light planned bar vs. solid actual bar, status colours, today line, hover tooltips, year switcher, bars clipped at year boundaries). A job marked *In Progress* moves its vessel to **Drydock** status; completing, cancelling or deleting the last active job returns it to **In Service** (audit-logged). A positive actual cost is auto-posted to OPEX & Fuel as a **Drydock** entry and kept in sync on edit/delete. Export (CSV/PDF). |
+| **Bunkering Logs** | Fuel purchase register: vessel, date, port, grade (VLSFO, LSMFO, MGO, MDO, IFO380, Other), quantity in metric tons, price per MT, supplier, BDN/invoice reference and remarks. Total cost is calculated automatically and **auto-posted to OPEX & Fuel as a linked FUEL entry** (liters estimated from the grade density — e.g. VLSFO 1010 L/MT, MGO 1176 L/MT); edits keep the OPEX entry in sync and deletes remove both. Period (3/6/12 months), vessel and grade filters, KPIs (total bunker spend, volume bunkered, blended ₱/MT, OPEX postings), monthly spend and volume charts, export (CSV/PDF). |
+| **OPEX & Fuel** | Add/edit/delete fuel and operating-cost entries, CSV import with preview and per-row validation errors + template download, period (3/6/12 months) and vessel filters, KPIs (total OPEX, fuel spend, litres, blended ₱/L), fuel-per-month and stacked OPEX-by-category bar charts, export. Entries auto-posted from Drydock or Bunkering Logs show a linked badge and are read-only here — edit or delete the source drydock/bunker record instead. |
 | **Audit Log** | Append-only trail of sign-ins, approvals, uploads, edits and deletions; filters by table, action, user and free text; pagination; export. Written automatically by the server — entries cannot be edited from the portal. |
 | **Settings** | Admin: portal settings (company name, approval threshold, expiry alert marks, digest recipients), users & roles (invite-only, no public sign-up, self-lockout and last-admin guards), role-change approval queue for Executives and System Admins, role permission matrix, daily expiry digest preview / "Run digest now", backup & restore instructions. Every role: edit own profile (name, email, job title, department), reading text size (Small/Normal/Large, saved per user), request a role change (non-approvers), permissions and change password. |
 | **User Guide** | Always available from the sidebar. Generated from the live role-permission matrix (`rbac.ts`) so it reflects the signed-in user's role: role summary, step-by-step cards for every module they can manage, read-only module list, permission checklist and role comparison. Updates automatically after an approved role change. |
@@ -69,6 +71,8 @@ All signed-in users can **view** every module. Roles control who can **change** 
 | Manage audits & NCRs | ✓ | | | | ✓ | |
 | Log safety drills | ✓ | | | | ✓ | |
 | Manage fuel & OPEX entries | ✓ | | ✓ | ✓ | | |
+| Manage drydock jobs | ✓ | | ✓ | ✓ | | |
+| Manage bunkering logs | ✓ | | ✓ | ✓ | | |
 | Manage users & roles | ✓ | | | | | |
 | Manage settings & expiry digest | ✓ | | | | | |
 
@@ -132,7 +136,7 @@ Everything that matters lives in three places:
 
 | Data | Location |
 | --- | --- |
-| Database (users, vessels, certificates metadata, work orders, NCRs, drills, OPEX, audit log, digest history) | Docker volume `pgdata` in container `vessel-portal-db` |
+| Database (users, vessels, certificates metadata, work orders, NCRs, drills, drydock jobs, bunker entries, OPEX, audit log, digest history) | Docker volume `pgdata` in container `vessel-portal-db` |
 | Private files (certificate PDFs, NCR evidence) | `.\storage` (bind-mounted to `/app/storage`) |
 | Digest log | `.\logs` (bind-mounted to `/app/logs`) |
 
@@ -202,7 +206,7 @@ The seed only populates a completely empty database: it skips itself whenever an
 ## 8. Architecture and project layout
 
 - **Next.js 16.5** (App Router, Turbopack) + **React 19** + **TypeScript** + **Tailwind CSS 4** + shadcn/ui (Radix) + Recharts + jsPDF (client-side PDF exports) + Sonner toasts.
-- **Prisma 6** ORM with **PostgreSQL 16** (Docker). Schema: `prisma/schema.prisma`; migrations: `prisma/migrations/` (init + phase-2 integrity/profile migration).
+- **Prisma 6** ORM with **PostgreSQL 16** (Docker). Schema: `prisma/schema.prisma`; migrations: `prisma/migrations/` (init, phase-2 integrity/profile, and the drydock/bunkering migration `20261223090000_drydock_bunkering`).
 - **Server Actions** in `src/actions/` perform all writes; each validates input, enforces RBAC via `requirePermission`, records audit entries and returns a typed `ActionResult`.
 - **Auth** in `src/lib/auth.ts` (JWT cookie via `jose`, bcrypt hashes, session guard in `src/app/(app)/layout.tsx`). `src/lib/rbac.ts` holds the role matrix.
 - **Files** in `src/lib/storage.ts` + routes `src/app/api/files/[token]/route.ts` (signed URL) and `src/app/api/files/open/[fileId]/route.ts` (session + module-permission-checked open).
@@ -212,7 +216,7 @@ The seed only populates a completely empty database: it skips itself whenever an
 prisma/            schema, migrations, seed.ts (pilot data)
 scripts/           backup.ps1, restore.ps1
 src/actions/       server actions per module
-src/app/(app)/     authenticated pages: dashboard, vessels, certificates, maintenance, audits, opex, audit-log, settings
+src/app/(app)/     authenticated pages: dashboard, vessels, certificates, maintenance, drydock, audits, opex, bunkering, audit-log, settings, guide
 src/app/api/       file delivery + cron endpoints
 src/app/login/     sign-in page
 src/components/    layout shell + shared UI (badges, dialogs, export buttons…)
@@ -223,7 +227,7 @@ logs/              digest log (runtime, git-ignored)
 
 ### Data model (core tables)
 
-`users`, `vessels`, `certificates`, `stored_files` (private file registry), `equipment`, `defects_work_orders`, `audits_ncrs`, `ncr_evidence`, `safety_drills`, `fuel_opex_logs`, `audit_logs`, `digest_runs`, `settings`. Operational records are tied to a vessel (`vessel_id`) and users (`created_by_id`, approver, owner, etc.).
+`users`, `vessels`, `certificates`, `stored_files` (private file registry), `equipment`, `defects_work_orders`, `audits_ncrs`, `ncr_evidence`, `safety_drills`, `fuel_opex_logs`, `drydock_jobs` (planned/actual dates, costs, optional link to its auto-posted OPEX drydock entry), `bunker_entries` (quantity MT, price/MT, total, optional link to its auto-posted OPEX FUEL entry), `audit_logs`, `digest_runs`, `settings`. Operational records are tied to a vessel (`vessel_id`) and users (`created_by_id`, approver, owner, etc.).
 
 ---
 
@@ -248,5 +252,9 @@ This is a single-PC pilot build. Before exposing it beyond localhost:
 The pilot seed (run at container start only when `RUN_SEED="true"`, and skipped automatically if any user or vessel exists) creates:
 
 - 6 demo users (one per role), portal settings (company `Demo Shipping Lines`, approval threshold ₱50,000, digest recipients, alert marks 90/60/30/7),
-- 1 vessel: **MV Island Horizon** (IMO 9876543, RORO, In Service, 1,250.50 GT, built 2008),
-- 10 equipment items, 11 certificates (including one archived version with placeholder PDFs marked *SAMPLE PLACEHOLDER DOCUMENT*), 6 work orders across all statuses (including a high-value pending approval), 4 NCRs with sample evidence, 8 safety-drill records across the readiness matrix, 22 fuel / OPEX entries across recent months for the charts, and a few audit-log entries.
+- 1 vessel: **MV Island Horizon** (IMO 9876543, RORO, 1,250.50 GT, built 2008) — seeded as In Service and moved to **Drydock** status by the demo in-progress drydock job,
+- 10 equipment items, 11 certificates (including one archived version with placeholder PDFs marked *SAMPLE PLACEHOLDER DOCUMENT*), 6 work orders across all statuses (including a high-value pending approval), 4 NCRs with sample evidence, 8 safety-drill records across the readiness matrix, 22 fuel / OPEX entries across recent months for the charts, and a few audit-log entries,
+- 3 drydock jobs (one completed with a linked OPEX Drydock posting, one in progress with actual start and no actual cost yet, one planned that spans the year boundary) for the Gantt timeline,
+- 6 bunkering entries (VLSFO and MGO across six months), each linked to its auto-posted OPEX FUEL entry.
+
+Databases that were seeded before the Drydock and Bunkering modules existed only need the migration applied (`npx prisma migrate deploy` or restart the app container); the seed does not add new rows to a database that already has users or vessels.

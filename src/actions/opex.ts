@@ -44,8 +44,24 @@ export async function saveOpexAction(fd: FormData): Promise<ActionResult<{ id: s
     const summary = `${vessel.name} — ${OPEX_CATEGORY_LABELS[parsed.category]} ${formatPeso(parsed.amount)}${parsed.liters ? `, ${formatLiters(parsed.liters)}` : ""} (${formatDate(parsed.entryDate)})`;
 
     if (id) {
-      const existing = await prisma.fuelOpexLog.findUnique({ where: { id } });
+      const existing = await prisma.fuelOpexLog.findUnique({
+        where: { id },
+        include: {
+          bunkerEntry: { select: { id: true } },
+          drydockJob: { select: { jobNumber: true } },
+        },
+      });
       if (!existing) throw new ActionError("OPEX entry not found.");
+      if (existing.bunkerEntry) {
+        throw new ActionError(
+          "This entry was auto-posted from Bunkering Logs. Edit or delete the bunker record there to keep both in sync.",
+        );
+      }
+      if (existing.drydockJob) {
+        throw new ActionError(
+          `This entry was auto-posted from drydock job ${existing.drydockJob.jobNumber}. Edit or delete the drydock job there to keep both in sync.`,
+        );
+      }
       await prisma.fuelOpexLog.update({
         where: { id },
         data: { vesselId, ...parsed },
@@ -81,9 +97,23 @@ export async function deleteOpexAction(id: string): Promise<ActionResult<{ id: s
     const user = await requirePermission("opex.manage");
     const existing = await prisma.fuelOpexLog.findUnique({
       where: { id },
-      include: { vessel: { select: { name: true } } },
+      include: {
+        vessel: { select: { name: true } },
+        bunkerEntry: { select: { id: true } },
+        drydockJob: { select: { jobNumber: true } },
+      },
     });
     if (!existing) throw new ActionError("OPEX entry not found.");
+    if (existing.bunkerEntry) {
+      throw new ActionError(
+        "This entry was auto-posted from Bunkering Logs. Delete the bunker record there to remove both.",
+      );
+    }
+    if (existing.drydockJob) {
+      throw new ActionError(
+        `This entry was auto-posted from drydock job ${existing.drydockJob.jobNumber}. Delete the drydock job there to remove both.`,
+      );
+    }
     await prisma.fuelOpexLog.delete({ where: { id } });
     await logAudit({
       userId: user.id,

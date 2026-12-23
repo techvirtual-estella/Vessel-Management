@@ -11,6 +11,8 @@ export const PERMISSIONS = [
   { key: "audits.manage", label: "Manage audits & NCRs" },
   { key: "drills.manage", label: "Log safety drills" },
   { key: "opex.manage", label: "Manage fuel & OPEX entries" },
+  { key: "drydock.manage", label: "Manage drydock jobs" },
+  { key: "bunkering.manage", label: "Manage bunkering logs" },
   { key: "users.manage", label: "Manage users & roles" },
   { key: "settings.manage", label: "Manage settings & expiry digest" },
 ] as const;
@@ -27,8 +29,16 @@ const ROLE_PERMISSIONS: Record<RoleKey, Permission[]> = {
     "defects.manage",
     "defects.approve",
     "opex.manage",
+    "drydock.manage",
+    "bunkering.manage",
   ],
-  TECHNICAL_SUPERINTENDENT: ["equipment.manage", "defects.manage", "opex.manage"],
+  TECHNICAL_SUPERINTENDENT: [
+    "equipment.manage",
+    "defects.manage",
+    "opex.manage",
+    "drydock.manage",
+    "bunkering.manage",
+  ],
   SAFETY_COMPLIANCE: ["audits.manage", "drills.manage"],
   DOCUMENT_CONTROLLER: ["vessels.manage", "certificates.manage"],
 };

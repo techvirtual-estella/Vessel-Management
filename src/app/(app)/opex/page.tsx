@@ -76,6 +76,8 @@ export default async function OpexPage({
     include: {
       vessel: { select: { id: true, name: true } },
       createdBy: { select: { name: true } },
+      bunkerEntry: { select: { id: true } },
+      drydockJob: { select: { jobNumber: true } },
     },
     orderBy: [{ entryDate: "desc" }, { createdAt: "desc" }],
   });
@@ -150,6 +152,7 @@ export default async function OpexPage({
     amount: toNumber(log.amount),
     liters: log.liters !== null ? toNumber(log.liters) : null,
     notes: log.notes ?? "",
+    autoPostedFrom: log.bunkerEntry ? "bunkering" : log.drydockJob ? "drydock" : null,
   }));
 
   const exportPayload: ExportPayload = {

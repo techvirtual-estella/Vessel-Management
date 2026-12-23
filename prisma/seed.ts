@@ -13,7 +13,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import bcrypt from "bcryptjs";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient, type BunkerGrade, type DrydockStatus } from "@prisma/client";
 import { jsPDF } from "jspdf";
 
 const prisma = new PrismaClient();
@@ -679,6 +679,161 @@ async function main() {
   await prisma.fuelOpexLog.createMany({ data: opex });
 
   // -------------------------------------------------------------------------
+  // Drydock jobs — completed, in-progress and planned (planned vs. actual)
+  // -------------------------------------------------------------------------
+  const drydockSeed: {
+    n: number;
+    yard: string;
+    scope: string;
+    status: DrydockStatus;
+    plannedStart: Date;
+    plannedEnd: Date;
+    actualStart: Date | null;
+    actualEnd: Date | null;
+    estimatedCost: number;
+    actualCost: number | null;
+    notes: string;
+    by: string;
+  }[] = [
+    {
+      n: 1,
+      yard: "Keppel Batangas Shipyard",
+      scope: "Hull blasting and repainting, sea chest cleaning, anode renewal, tail shaft survey and class special survey items.",
+      status: "COMPLETED",
+      plannedStart: dateAt(-140),
+      plannedEnd: dateAt(-122),
+      actualStart: dateAt(-141),
+      actualEnd: dateAt(-119),
+      estimatedCost: 4800000,
+      actualCost: 5125000,
+      notes: "Two-day extension for additional anode replacement (placeholder).",
+      by: fleetManager.id,
+    },
+    {
+      n: 2,
+      yard: "Keppel Batangas Shipyard",
+      scope: "Ramp hydraulic cylinder overhaul, ramp door seal renewal, main engine top overhaul and auxiliary generator servicing.",
+      status: "IN_PROGRESS",
+      plannedStart: dateAt(-8),
+      plannedEnd: dateAt(12),
+      actualStart: dateAt(-6),
+      actualEnd: null,
+      estimatedCost: 2650000,
+      actualCost: null,
+      notes: "Vessel moved to Drydock status while the job is in progress (placeholder).",
+      by: superintendent.id,
+    },
+    {
+      n: 3,
+      yard: "Subic Drydock & Marine Services",
+      scope: "Annual hull inspection, propeller polishing, lifeboat davit load test and fire main pressure test.",
+      status: "PLANNED",
+      plannedStart: dateAt(5),
+      plannedEnd: dateAt(25),
+      actualStart: null,
+      actualEnd: null,
+      estimatedCost: 1250000,
+      actualCost: null,
+      notes: "Dock slot reserved; final work list pending class confirmation (placeholder).",
+      by: fleetManager.id,
+    },
+  ];
+  for (const j of drydockSeed) {
+    const jobNumber = `DD-${year}-${String(j.n).padStart(3, "0")}`;
+    let opexLogId: string | null = null;
+    if (j.actualCost !== null && j.actualCost > 0) {
+      const log = await prisma.fuelOpexLog.create({
+        data: {
+          vesselId: vessel.id,
+          entryDate: j.actualEnd ?? j.actualStart ?? j.plannedEnd,
+          category: "DRYDOCK",
+          amount: new Prisma.Decimal(j.actualCost),
+          notes: `Drydock ${jobNumber} — ${j.yard}: ${j.scope}`.slice(0, 500),
+          createdById: j.by,
+        },
+        select: { id: true },
+      });
+      opexLogId = log.id;
+    }
+    await prisma.drydockJob.create({
+      data: {
+        jobNumber,
+        vesselId: vessel.id,
+        yard: j.yard,
+        scope: j.scope,
+        status: j.status,
+        plannedStartDate: j.plannedStart,
+        plannedEndDate: j.plannedEnd,
+        actualStartDate: j.actualStart,
+        actualEndDate: j.actualEnd,
+        estimatedCost: new Prisma.Decimal(j.estimatedCost),
+        actualCost: j.actualCost !== null ? new Prisma.Decimal(j.actualCost) : null,
+        opexLogId,
+        notes: j.notes,
+        createdById: j.by,
+      },
+    });
+  }
+  // The in-progress drydock job keeps the pilot vessel in DRYDOCK status.
+  await prisma.vessel.update({ where: { id: vessel.id }, data: { status: "DRYDOCK" } });
+
+  // -------------------------------------------------------------------------
+  // Bunkering logs — six months of fuel purchases, each linked to OPEX FUEL
+  // -------------------------------------------------------------------------
+  const litersPerMt: Record<string, number> = { VLSFO: 1010, LSMFO: 1009, MGO: 1176, MDO: 1149, IFO380: 1009, OTHER: 1000 };
+  const bunkerSeed: {
+    monthsAgo: number;
+    day: number;
+    port: string;
+    grade: BunkerGrade;
+    qty: number;
+    price: number;
+    supplier: string;
+    reference: string;
+    remarks: string;
+  }[] = [
+    { monthsAgo: 5, day: 8, port: "Batangas Anchorage", grade: "VLSFO", qty: 380, price: 52400, supplier: "Petron Corporation", reference: `BDN-${year}-0412`, remarks: "Barge delivery; sulphur certificate 0.48% (placeholder)." },
+    { monthsAgo: 4, day: 15, port: "Manila South Harbor", grade: "MGO", qty: 120, price: 68500, supplier: "Seaoil Philippines", reference: `BDN-${year}-0887`, remarks: "Truck-to-ship delivery for auxiliary engines (placeholder)." },
+    { monthsAgo: 3, day: 9, port: "Cebu Port", grade: "VLSFO", qty: 350, price: 54800, supplier: "Petron Corporation", reference: `BDN-${year}-1204`, remarks: "Barge delivery; sample seals retained (placeholder)." },
+    { monthsAgo: 2, day: 18, port: "Iloilo Commercial Port", grade: "MGO", qty: 90, price: 70200, supplier: "Seaoil Philippines", reference: `BDN-${year}-1560`, remarks: "Topping up MGO day tanks (placeholder)." },
+    { monthsAgo: 1, day: 11, port: "Batangas Anchorage", grade: "VLSFO", qty: 400, price: 53900, supplier: "Petron Corporation", reference: `BDN-${year}-1891`, remarks: "Barge delivery; density 0.988 kg/L (placeholder)." },
+    { monthsAgo: 0, day: 6, port: "Manila South Harbor", grade: "MGO", qty: 150, price: 69400, supplier: "Seaoil Philippines", reference: `BDN-${year}-2210`, remarks: "Emergency lifting for generator run hours (placeholder)." },
+  ];
+  for (const b of bunkerSeed) {
+    const total = Math.round(b.qty * b.price * 100) / 100;
+    const liters = Math.round(b.qty * (litersPerMt[b.grade] ?? 1000) * 100) / 100;
+    const date = monthDate(b.monthsAgo, b.day);
+    const log = await prisma.fuelOpexLog.create({
+      data: {
+        vesselId: vessel.id,
+        entryDate: date,
+        category: "FUEL",
+        amount: new Prisma.Decimal(total),
+        liters: new Prisma.Decimal(liters),
+        notes: `Bunkering: ${b.qty} MT ${b.grade} @ ₱${b.price.toLocaleString("en-PH")}/MT at ${b.port} · Supplier: ${b.supplier} · Ref: ${b.reference}`.slice(0, 500),
+        createdById: superintendent.id,
+      },
+      select: { id: true },
+    });
+    await prisma.bunkerEntry.create({
+      data: {
+        vesselId: vessel.id,
+        bunkerDate: date,
+        port: b.port,
+        grade: b.grade,
+        quantityMt: new Prisma.Decimal(b.qty),
+        pricePerMt: new Prisma.Decimal(b.price),
+        totalCost: new Prisma.Decimal(total),
+        supplier: b.supplier,
+        reference: b.reference,
+        remarks: b.remarks,
+        opexLogId: log.id,
+        createdById: superintendent.id,
+      },
+    });
+  }
+
+  // -------------------------------------------------------------------------
   // Initial audit entries so the activity feed isn't empty
   // -------------------------------------------------------------------------
   await prisma.auditLog.createMany({
@@ -690,6 +845,8 @@ async function main() {
       { userId: superintendent.id, action: "WORK_ORDER_SUBMITTED", tableName: "defects_work_orders", recordId: "seed", summary: `${wo(3)} submitted for approval — estimate ₱245,000.00`, createdAt: dateAt(-2) },
       { userId: superintendent.id, action: "WORK_ORDER_SUBMITTED", tableName: "defects_work_orders", recordId: "seed", summary: `${wo(4)} submitted for approval — estimate ₱32,000.00`, createdAt: dateAt(-1) },
       { userId: superintendent.id, action: "OPEX_CREATED", tableName: "fuel_opex_logs", recordId: "seed", summary: "Recorded: MV Island Horizon — Fuel ₱1,656,000.00, 30,000 L (placeholder seed)", createdAt: dateAt(-1) },
+      { userId: fleetManager.id, action: "DRYDOCK_CREATED", tableName: "drydock_jobs", recordId: "seed", summary: `Scheduled DD-${year}-002: MV Island Horizon — Keppel Batangas Shipyard (In Progress, placeholder seed)`, createdAt: dateAt(-8) },
+      { userId: superintendent.id, action: "BUNKER_CREATED", tableName: "bunker_entries", recordId: "seed", summary: "Recorded bunkering: MV Island Horizon — 150 MT MGO @ ₱69,400.00/MT = ₱10,410,000.00 (Manila South Harbor, placeholder seed)", createdAt: dateAt(-17) },
     ],
   });
 

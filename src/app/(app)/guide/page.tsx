@@ -1,10 +1,12 @@
 import Link from "next/link";
 import {
+  Anchor,
   ArrowRight,
   BookOpen,
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Droplets,
   FileCheck2,
   Fuel,
   KeyRound,
@@ -134,6 +136,31 @@ const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
       "Open OPEX & Fuel to add entries with vessel, date, category, amount and optional liters.",
       "Use the charts and month filters to compare spend across vessels.",
       "Entries feed the OPEX KPIs and can be exported to CSV or PDF.",
+    ],
+  },
+  "drydock.manage": {
+    icon: Anchor,
+    module: "Drydock jobs",
+    href: "/drydock",
+    summary: "Schedule drydocking, compare planned vs. actual dates on the Gantt timeline and record costs.",
+    steps: [
+      "Open Drydock and choose Schedule drydock; add vessel, shipyard, scope, planned dates and estimated cost.",
+      "Mark a job In Progress with its actual start date — the vessel status moves to Drydock automatically.",
+      "Completing, cancelling or deleting the last active job returns the vessel to In Service.",
+      "A positive actual cost is auto-posted to OPEX & Fuel as a Drydock entry and kept in sync on edit/delete.",
+      "Use the year, vessel and status filters; the timeline shows planned (light) vs. actual (solid) bars.",
+    ],
+  },
+  "bunkering.manage": {
+    icon: Droplets,
+    module: "Bunkering logs",
+    href: "/bunkering",
+    summary: "Record fuel purchases in metric tons with price per MT, supplier and BDN reference.",
+    steps: [
+      "Open Bunkering Logs and choose Record bunkering; enter vessel, date, port, grade, quantity (MT) and price per MT.",
+      "Total cost is calculated automatically and a linked FUEL entry is posted to OPEX & Fuel.",
+      "Editing or deleting a bunker entry updates or removes its OPEX FUEL entry so both stay in sync.",
+      "Use period, vessel and grade filters; charts compare monthly spend and volume.",
     ],
   },
   "users.manage": {

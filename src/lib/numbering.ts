@@ -30,3 +30,13 @@ export async function nextNcrNumber(): Promise<string> {
   });
   return nextSequence(rows.map((r) => r.ncrNumber), prefix, 3);
 }
+
+/** e.g. DD-2026-001 */
+export async function nextDrydockNumber(): Promise<string> {
+  const prefix = `DD-${currentYear()}-`;
+  const rows = await prisma.drydockJob.findMany({
+    where: { jobNumber: { startsWith: prefix } },
+    select: { jobNumber: true },
+  });
+  return nextSequence(rows.map((r) => r.jobNumber), prefix, 3);
+}

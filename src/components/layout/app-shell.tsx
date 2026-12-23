@@ -6,7 +6,9 @@ import { usePathname } from "next/navigation";
 import {
   Anchor,
   BookOpen,
+  CalendarRange,
   ClipboardCheck,
+  Droplets,
   FileCheck2,
   Fuel,
   LayoutDashboard,
@@ -49,8 +51,10 @@ const NAV_GROUPS = [
       { href: "/vessels", label: "Vessels", icon: Ship },
       { href: "/certificates", label: "Certificates", icon: FileCheck2 },
       { href: "/maintenance", label: "Defects & Maintenance", icon: Wrench },
+      { href: "/drydock", label: "Drydock", icon: CalendarRange },
       { href: "/audits", label: "Audits & NCRs", icon: ClipboardCheck },
       { href: "/opex", label: "OPEX & Fuel", icon: Fuel },
+      { href: "/bunkering", label: "Bunkering Logs", icon: Droplets },
     ],
   },
   {
