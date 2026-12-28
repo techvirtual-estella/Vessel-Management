@@ -234,12 +234,12 @@ export default async function AuditLogPage({
       <div className="mb-5 grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Total entries</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Total entries</span>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#0c2140] text-teal-300">
               <ScrollText className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {totalCount.toLocaleString("en-PH")}
           </div>
           <div className="mt-2 text-xs text-slate-500">
@@ -248,12 +248,12 @@ export default async function AuditLogPage({
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Matching filters</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Matching filters</span>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-600">
               <Search className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {filteredCount.toLocaleString("en-PH")}
           </div>
           <div className="mt-2 text-xs text-slate-500">
@@ -263,24 +263,24 @@ export default async function AuditLogPage({
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">User accounts</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">User accounts</span>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
               <ShieldCheck className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {users.length}
           </div>
           <div className="mt-2 text-xs text-slate-500">Accounts that can appear as actors</div>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Distinct actions</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Distinct actions</span>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
               <ScrollText className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {actionGroups.length}
           </div>
           <div className="mt-2 text-xs text-slate-500">Across {tableGroups.length} data table(s)</div>
@@ -328,7 +328,7 @@ export default async function AuditLogPage({
           </SelectNative>
           <button
             type="submit"
-            className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#14315c]"
+            className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[.875rem] font-medium text-white transition-colors hover:bg-[#14315c]"
           >
             Apply
           </button>
@@ -368,7 +368,7 @@ export default async function AuditLogPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[980px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                   <th className="px-5 py-3">When</th>
                   <th className="px-4 py-3">User</th>
                   <th className="px-4 py-3">Action</th>
@@ -381,18 +381,18 @@ export default async function AuditLogPage({
                   <tr key={entry.id} className="align-top transition-colors hover:bg-slate-50/60">
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <div className="text-xs font-medium text-slate-700 tabular-nums">{formatDateTime(entry.createdAt)}</div>
-                      <div className="mt-0.5 text-[11px] text-slate-400">{timeAgo(entry.createdAt)}</div>
+                      <div className="mt-0.5 text-[.75rem] text-slate-400">{timeAgo(entry.createdAt)}</div>
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-2.5">
-                        <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                        <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[.6875rem] font-semibold text-slate-600 ring-1 ring-slate-200">
                           {entry.user ? initials(entry.user.name) : "SYS"}
                         </div>
                         <div className="min-w-0">
-                          <div className="text-[12.5px] font-medium whitespace-nowrap text-slate-800">
+                          <div className="text-[.8438rem] font-medium whitespace-nowrap text-slate-800">
                             {entry.user?.name ?? "System"}
                           </div>
-                          <div className="mt-0.5 text-[11px] whitespace-nowrap text-slate-400">
+                          <div className="mt-0.5 text-[.75rem] whitespace-nowrap text-slate-400">
                             {entry.user ? (ROLE_LABELS[entry.user.role as RoleKey] ?? entry.user.role) : "Automated / scheduled"}
                           </div>
                         </div>
@@ -400,17 +400,17 @@ export default async function AuditLogPage({
                     </td>
                     <td className="px-4 py-3.5">
                       <Pill tone={actionTone(entry.action)}>{actionLabel(entry.action)}</Pill>
-                      <div className="mt-1 font-mono text-[10.5px] text-slate-400">{entry.action}</div>
+                      <div className="mt-1 font-mono text-[.7188rem] text-slate-400">{entry.action}</div>
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="text-xs font-medium whitespace-nowrap text-slate-700">
                         {TABLE_LABELS[entry.tableName] ?? entry.tableName}
                       </div>
-                      <div className="mt-0.5 max-w-[140px] truncate font-mono text-[10.5px] text-slate-400" title={entry.recordId}>
+                      <div className="mt-0.5 max-w-[140px] truncate font-mono text-[.7188rem] text-slate-400" title={entry.recordId}>
                         {entry.recordId}
                       </div>
                     </td>
-                    <td className="max-w-[420px] px-5 py-3.5 text-[12.5px] leading-relaxed text-slate-600">
+                    <td className="max-w-[420px] px-5 py-3.5 text-[.8438rem] leading-relaxed text-slate-600">
                       {entry.summary ?? <span className="text-slate-400">—</span>}
                     </td>
                   </tr>

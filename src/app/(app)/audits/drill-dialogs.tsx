@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { ListTodo, Loader2, Plus, Trash2 } from "lucide-react";
 import { deleteDrillAction, logDrillAction } from "@/actions/drills";
+import { convertDrillDueToTaskAction } from "@/actions/tasks";
 import { Field } from "@/components/shared/field";
 import { SelectNative } from "@/components/shared/select-native";
 import { useAction } from "@/components/shared/use-action";
@@ -31,6 +32,41 @@ import { DRILL_TYPES, DRILL_TYPE_META } from "@/lib/constants";
 import { todayIso } from "@/lib/dates";
 
 export type DrillVesselOption = { id: string; name: string };
+
+/** One-click conversion of a due/overdue/missing drill into a standalone to-do task. */
+export function ConvertDrillTaskButton({
+  vesselId,
+  drillType,
+  dueDate,
+  label,
+}: {
+  vesselId: string;
+  drillType: string;
+  dueDate: string;
+  label: string;
+}) {
+  const { busy, run } = useAction();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      disabled={busy}
+      aria-label={`Convert to task: ${label}`}
+      title="Convert to task (adds to the Tasks to-do list)"
+      className="size-7 text-slate-400 hover:bg-teal-50 hover:text-teal-700"
+      onClick={() => {
+        const fd = new FormData();
+        fd.set("vesselId", vesselId);
+        fd.set("drillType", drillType);
+        fd.set("dueDate", dueDate);
+        void run(() => convertDrillDueToTaskAction(fd));
+      }}
+    >
+      {busy ? <Loader2 className="size-3.5 animate-spin" /> : <ListTodo className="size-4" />}
+    </Button>
+  );
+}
 
 export function LogDrillButton({
   vessels,

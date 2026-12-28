@@ -27,9 +27,12 @@ import {
   type DrydockStatusKey,
   type PlanStatusKey,
 } from "@/lib/constants";
+import { getActiveUserOptions } from "@/lib/people";
+import { resolvePriorityFor, suggestPriority } from "@/lib/priority";
 import {
   businessDaysBetween,
   currentYear,
+  daysUntil,
   formatDate,
   formatDateTime,
   parseDateOnly,
@@ -42,7 +45,9 @@ import { formatPeso, formatPesoCompact, toNumber } from "@/lib/format";
 import { DrydockStatusBadge, JobOrderStatusBadge, Pill, PlanStatusBadge, VesselStatusBadge } from "@/components/shared/badges";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButtons, type ExportPayload } from "@/components/shared/export-buttons";
+import { FocusScroll } from "@/components/shared/focus-scroll";
 import { PageHeader } from "@/components/shared/page-header";
+import { PriorityBadges } from "@/components/shared/priority";
 import { SelectNative } from "@/components/shared/select-native";
 import { cn } from "@/lib/utils";
 import { AutoScrollToday } from "./auto-scroll-today";
@@ -82,6 +87,10 @@ type OrderRecord = {
   notes: string | null;
   revisedAt: Date | null;
   createdAt: Date;
+  assignedToId: string | null;
+  assignedTo: { id: string; name: string } | null;
+  urgencyOverride: string | null;
+  importanceOverride: string | null;
 };
 
 type JobRecord = {
@@ -171,7 +180,17 @@ function toJobRow(job: JobRecord): DrydockJobRow {
   };
 }
 
-function toOrderRow(order: OrderRecord): JobOrderRow {
+function jobOrderPriorityInput(order: OrderRecord, jobPlannedEnd: Date) {
+  const endIso = order.endDate ? toIsoDate(order.endDate) : toIsoDate(jobPlannedEnd);
+  return {
+    daysUntilDue: daysUntil(endIso),
+    cost: toNumber(order.estimatedCost),
+    severity: null,
+  };
+}
+
+function toOrderRow(order: OrderRecord, jobPlannedEnd: Date): JobOrderRow {
+  const priorityInput = jobOrderPriorityInput(order, jobPlannedEnd);
   return {
     id: order.id,
     sequence: order.sequence,
@@ -187,6 +206,11 @@ function toOrderRow(order: OrderRecord): JobOrderRow {
     percentDone: order.percentDone,
     notes: order.notes ?? "",
     revised: Boolean(order.revisedAt),
+    assignedToId: order.assignedToId ?? "",
+    assignedToName: order.assignedTo?.name ?? null,
+    urgencyOverride: order.urgencyOverride ?? "",
+    importanceOverride: order.importanceOverride ?? "",
+    suggested: suggestPriority(priorityInput),
   };
 }
 
@@ -196,14 +220,14 @@ function OrderJobCell({ order }: { order: OrderRecord }) {
     <td className="px-3 py-3">
       <div
         className={cn(
-          "flex flex-wrap items-center gap-1.5 text-[13px] font-medium",
+          "flex flex-wrap items-center gap-1.5 text-[.875rem] font-medium",
           order.revisedAt ? "text-amber-900" : "text-slate-800",
         )}
       >
         {order.name}
         {order.revisedAt ? (
           <span
-            className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-amber-800 uppercase"
+            className="rounded bg-amber-100 px-1.5 py-0.5 text-[.6875rem] font-semibold tracking-wide text-amber-800 uppercase"
             title={`Changed during revision · ${formatDateTime(order.revisedAt)}`}
           >
             rev
@@ -216,7 +240,7 @@ function OrderJobCell({ order }: { order: OrderRecord }) {
         </p>
       ) : null}
       {order.notes ? (
-        <p className="mt-0.5 line-clamp-2 max-w-[320px] text-[11px] leading-relaxed text-slate-400" title={order.notes}>
+        <p className="mt-0.5 line-clamp-2 max-w-[320px] text-[.75rem] leading-relaxed text-slate-400" title={order.notes}>
           Notes: {order.notes}
         </p>
       ) : null}
@@ -226,7 +250,7 @@ function OrderJobCell({ order }: { order: OrderRecord }) {
 
 function OrderContractorCell({ contractor }: { contractor: string | null }) {
   return (
-    <td className="px-3 py-3 text-[13px] whitespace-nowrap text-slate-700">
+    <td className="px-3 py-3 text-[.875rem] whitespace-nowrap text-slate-700">
       {contractor ? contractor : <span className="text-slate-300">—</span>}
     </td>
   );
@@ -250,7 +274,7 @@ function WbsDateCells({
     <>
       <td
         className={cn(
-          "px-3 py-3 text-[13px] whitespace-nowrap tabular-nums",
+          "px-3 py-3 text-[.875rem] whitespace-nowrap tabular-nums",
           startInherited ? "text-slate-400" : "text-slate-700",
         )}
         title={startInherited ? inheritTitle : undefined}
@@ -259,14 +283,14 @@ function WbsDateCells({
       </td>
       <td
         className={cn(
-          "px-3 py-3 text-[13px] whitespace-nowrap tabular-nums",
+          "px-3 py-3 text-[.875rem] whitespace-nowrap tabular-nums",
           endInherited ? "text-slate-400" : "text-slate-700",
         )}
         title={endInherited ? inheritTitle : undefined}
       >
         {endIso ? formatDate(endIso) : "—"}
       </td>
-      <td className="px-3 py-3 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+      <td className="px-3 py-3 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
         {workingDays !== null ? workingDays : "—"}
       </td>
     </>
@@ -344,11 +368,13 @@ export default async function DrydockPage({
   const vesselFilter = one(params.vessel);
   const statusRaw = one(params.status);
   const viewRaw = one(params.view);
+  const focusId = one(params.focus);
   // New jobs open on the pre-drydock plan first; the toggle state lives in ?view=
   const view: "plan" | "actual" = viewRaw === "actual" ? "actual" : "plan";
 
-  const [vessels, allJobs] = await Promise.all([
+  const [vessels, users, allJobs] = await Promise.all([
     prisma.vessel.findMany({ select: { id: true, name: true, status: true }, orderBy: { name: "asc" } }),
+    getActiveUserOptions(),
     prisma.drydockJob.findMany({
       // Released jobs leave the active Drydock view entirely (they live in Drydock History).
       where: { releasedAt: null },
@@ -375,6 +401,10 @@ export default async function DrydockPage({
             notes: true,
             revisedAt: true,
             createdAt: true,
+            assignedToId: true,
+            assignedTo: { select: { id: true, name: true } },
+            urgencyOverride: true,
+            importanceOverride: true,
           },
         },
       },
@@ -503,8 +533,8 @@ export default async function DrydockPage({
   const todayLeft = year === thisYear ? clampPct(toPct(parseDateOnly(today).getTime())) : null;
 
   const kpiCard = "rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
-  const kpiLabel = "text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase";
-  const kpiValue = "mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums";
+  const kpiLabel = "text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase";
+  const kpiValue = "mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums";
   const kpiSub = "mt-2 text-xs leading-relaxed text-slate-500";
 
   // ===========================================================================
@@ -550,7 +580,7 @@ export default async function DrydockPage({
             <>
               <Link
                 href="/drydock/history"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[.875rem] font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
               >
                 <History className="size-4" /> Drydock History
               </Link>
@@ -604,7 +634,7 @@ export default async function DrydockPage({
             </SelectNative>
             <button
               type="submit"
-              className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#14315c]"
+              className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[.875rem] font-medium text-white transition-colors hover:bg-[#14315c]"
             >
               Apply
             </button>
@@ -699,7 +729,7 @@ export default async function DrydockPage({
                   )
                 ) : null}
               </div>
-              <p className="text-[11px] text-slate-400">Every drydocked vessel can toggle between plan and actual.</p>
+              <p className="text-[.75rem] text-slate-400">Every drydocked vessel can toggle between plan and actual.</p>
             </div>
           </div>
         </section>
@@ -732,7 +762,7 @@ export default async function DrydockPage({
                     grid auto-scrolls to today for the current year.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-600">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[.75rem] text-slate-600">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="inline-block h-3 w-6 rounded-sm bg-teal-100 ring-1 ring-teal-400" /> Planned
                   </span>
@@ -759,15 +789,15 @@ export default async function DrydockPage({
                   {/* Header */}
                   <div className="flex border-b border-slate-200 bg-slate-50/70">
                     <div className="sticky left-0 z-30 w-[220px] shrink-0 border-r border-slate-200 bg-slate-50 px-4 py-2">
-                      <div className="text-[10px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Job</div>
-                      <div className="mt-0.5 text-[10px] text-slate-400">Day cells: day + weekday (23 W)</div>
+                      <div className="text-[.6875rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Job</div>
+                      <div className="mt-0.5 text-[.6875rem] text-slate-400">Day cells: day + weekday (23 W)</div>
                     </div>
                     <div className="shrink-0" style={{ width: gridWidth }}>
                       <div className="relative border-b border-slate-200/70" style={{ height: 26 }}>
                         {spans.map((s) => (
                           <div
                             key={s.key}
-                            className="absolute top-0 flex h-[26px] items-center justify-center overflow-hidden border-l border-slate-200/70 text-[10px] font-semibold tracking-wide whitespace-nowrap text-slate-500 uppercase"
+                            className="absolute top-0 flex h-[26px] items-center justify-center overflow-hidden border-l border-slate-200/70 text-[.6875rem] font-semibold tracking-wide whitespace-nowrap text-slate-500 uppercase"
                             style={{ left: s.startIdx * DAY_W, width: s.len * DAY_W }}
                           >
                             {s.label}
@@ -781,7 +811,7 @@ export default async function DrydockPage({
                             className="shrink-0 border-l border-slate-200/70"
                             style={{ width: week.days.length * DAY_W }}
                           >
-                            <div className="h-[15px] text-center text-[9px] leading-[15px] font-medium text-slate-400">
+                            <div className="h-[15px] text-center text-[.625rem] leading-[15px] font-medium text-slate-400">
                               W{week.weekNumber}
                             </div>
                             <div className="flex">
@@ -790,7 +820,7 @@ export default async function DrydockPage({
                                   key={d.iso}
                                   style={{ width: DAY_W }}
                                   className={cn(
-                                    "h-[24px] text-center text-[9.5px] leading-[24px] tabular-nums",
+                                    "h-[24px] text-center text-[.6563rem] leading-[24px] tabular-nums",
                                     !d.inYear
                                       ? "bg-slate-50 text-slate-300"
                                       : d.iso === today
@@ -848,11 +878,11 @@ export default async function DrydockPage({
                         <div className="sticky left-0 z-20 w-[220px] shrink-0 border-r border-slate-200 bg-white px-4 py-2.5">
                           <a
                             href={`#job-${job.id}`}
-                            className="font-mono text-[11px] font-semibold text-slate-700 hover:text-teal-700 hover:underline"
+                            className="font-mono text-[.75rem] font-semibold text-slate-700 hover:text-teal-700 hover:underline"
                           >
                             {job.jobNumber}
                           </a>
-                          <div className="truncate text-[12px] text-slate-500" title={job.yard}>
+                          <div className="truncate text-[.8125rem] text-slate-500" title={job.yard}>
                             {job.yard}
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -878,7 +908,7 @@ export default async function DrydockPage({
                           {plannedBar ? (
                             <div
                               className={cn(
-                                "absolute h-[18px] overflow-hidden rounded-md text-[10.5px] leading-[18px] font-medium whitespace-nowrap ring-1",
+                                "absolute h-[18px] overflow-hidden rounded-md text-[.7188rem] leading-[18px] font-medium whitespace-nowrap ring-1",
                                 DRYDOCK_STATUS_BAR_CLASSES[statusKey] ?? "bg-slate-100 text-slate-700 ring-slate-300",
                                 job.status === "CANCELLED" && "opacity-60 line-through",
                               )}
@@ -916,7 +946,7 @@ export default async function DrydockPage({
               const orders = [...job.jobOrders].sort(
                 (a, b) => a.sequence - b.sequence || a.createdAt.getTime() - b.createdAt.getTime(),
               );
-              const orderRows = orders.map(toOrderRow);
+              const orderRows = orders.map((o) => toOrderRow(o, job.plannedEndDate));
               const jobRow = toJobRow(job);
               const released = Boolean(job.releasedAt);
               const isApproved = job.planStatus === "APPROVED";
@@ -961,12 +991,12 @@ export default async function DrydockPage({
                         <DrydockStatusBadge status={job.status} />
                         <PlanStatusBadge status={job.planStatus} />
                         {revised ? (
-                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-amber-800 uppercase">
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[.6875rem] font-semibold tracking-wide text-amber-800 uppercase">
                             rev
                           </span>
                         ) : null}
                         {job.revisionCount > 0 ? (
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-[.75rem] text-slate-400">
                             Revision {job.revisionCount}
                             {revised && job.revisedBy && job.revisedAt
                               ? ` · Revised by ${job.revisedBy.name} · ${formatDateTime(job.revisedAt)}`
@@ -1001,7 +1031,7 @@ export default async function DrydockPage({
                         ) : null}
                       </div>
                       {planHint ? (
-                        <div className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500">
+                        <div className="mt-2 flex items-start gap-1.5 text-[.75rem] leading-relaxed text-slate-500">
                           <Info className="mt-0.5 size-3.5 shrink-0" />
                           <span>{planHint}</span>
                         </div>
@@ -1009,7 +1039,7 @@ export default async function DrydockPage({
                       {(job.submittedBy && job.submittedAt) ||
                       (job.reviewedBy && job.reviewedAt) ||
                       (job.revisedBy && job.revisedAt) ? (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[.75rem]">
                           {job.submittedBy && job.submittedAt ? (
                             <span className="text-slate-500">
                               Submitted by <span className="font-medium text-slate-700">{job.submittedBy.name}</span> ·{" "}
@@ -1061,14 +1091,14 @@ export default async function DrydockPage({
                   </div>
 
                   {isSubmitted && !released ? (
-                    <div className="flex items-center gap-1.5 border-b border-slate-100 bg-amber-50/50 px-5 py-2 text-[11px] text-amber-800">
+                    <div className="flex items-center gap-1.5 border-b border-slate-100 bg-amber-50/50 px-5 py-2 text-[.75rem] text-amber-800">
                       <Lock className="size-3.5 shrink-0" /> Awaiting Drydock Superintendent review — the
                       Superintendent, Fleet Manager or System Admin can still edit the plan until it is approved.
                       Changed job orders are flagged with an amber &ldquo;rev&rdquo; tag.
                     </div>
                   ) : null}
                   {isApproved && !released ? (
-                    <div className="flex items-center gap-1.5 border-b border-slate-100 bg-emerald-50/50 px-5 py-2 text-[11px] text-emerald-800">
+                    <div className="flex items-center gap-1.5 border-b border-slate-100 bg-emerald-50/50 px-5 py-2 text-[.75rem] text-emerald-800">
                       <Lock className="size-3.5 shrink-0" /> Pre-drydock plan approved — plan editing is locked. Choose
                       Revise plan to start a revision; it must be approved again by the Drydock Superintendent or System
                       Admin before it replaces this approved plan.
@@ -1091,6 +1121,7 @@ export default async function DrydockPage({
                               jobId={job.id}
                               jobNumber={job.jobNumber}
                               mode="plan"
+                              users={users}
                               defaultSequence={orders.length + 1}
                               jobPlannedStart={plannedStartIso}
                               jobPlannedEnd={plannedEndIso}
@@ -1109,10 +1140,11 @@ export default async function DrydockPage({
                           <div className="overflow-x-auto">
                             <table className="w-full min-w-[1040px] text-sm">
                               <thead>
-                                <tr className="border-b border-slate-200 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                                <tr className="border-b border-slate-200 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                                   <th className="py-2 pr-3">#</th>
                                   <th className="px-3 py-2">Job</th>
                                   <th className="px-3 py-2">Contractor</th>
+                                  <th className="px-3 py-2">Priority / Owner</th>
                                   <th className="px-3 py-2">Start</th>
                                   <th className="px-3 py-2">End</th>
                                   <th
@@ -1130,20 +1162,44 @@ export default async function DrydockPage({
                                 {orders.map((o, idx) => {
                                   const ownStart = o.startDate ? toIsoDate(o.startDate) : "";
                                   const ownEnd = o.endDate ? toIsoDate(o.endDate) : "";
+                                  const priority = resolvePriorityFor({
+                                    ...jobOrderPriorityInput(o, job.plannedEndDate),
+                                    urgencyOverride: o.urgencyOverride,
+                                    importanceOverride: o.importanceOverride,
+                                  });
                                   return (
-                                    <tr key={o.id} className={cn("align-top", o.revisedAt && "bg-amber-50/70")}>
+                                    <tr
+                                      key={o.id}
+                                      id={`jo-${o.id}`}
+                                      className={cn(
+                                        "align-top",
+                                        o.revisedAt && "bg-amber-50/70",
+                                        focusId === o.id && "bg-teal-50/60 ring-1 ring-inset ring-teal-300",
+                                      )}
+                                    >
                                       <td className="py-3 pr-3 font-mono text-xs font-semibold text-slate-500 tabular-nums">
                                         {o.sequence}
                                       </td>
                                       <OrderJobCell order={o} />
                                       <OrderContractorCell contractor={o.contractor} />
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <PriorityBadges
+                                          urgency={priority.urgency}
+                                          importance={priority.importance}
+                                          urgencyOverridden={Boolean(o.urgencyOverride)}
+                                          importanceOverridden={Boolean(o.importanceOverride)}
+                                        />
+                                        <div className="mt-1 text-[.8125rem] text-slate-600">
+                                          {o.assignedTo ? o.assignedTo.name : <span className="text-slate-400">Unassigned</span>}
+                                        </div>
+                                      </td>
                                       <WbsDateCells
                                         startIso={ownStart || plannedStartIso}
                                         endIso={ownEnd || plannedEndIso}
                                         startInherited={!ownStart}
                                         endInherited={!ownEnd}
                                       />
-                                      <td className="px-3 py-3 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                      <td className="px-3 py-3 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
                                         {formatPeso(o.estimatedCost)}
                                       </td>
                                       <td className="px-3 py-3 whitespace-nowrap">
@@ -1156,6 +1212,7 @@ export default async function DrydockPage({
                                             jobId={job.id}
                                             jobNumber={job.jobNumber}
                                             mode="plan"
+                                            users={users}
                                             jobPlannedStart={plannedStartIso}
                                             jobPlannedEnd={plannedEndIso}
                                             isFirst={idx === 0}
@@ -1169,10 +1226,10 @@ export default async function DrydockPage({
                               </tbody>
                               <tfoot>
                                 <tr className="border-t border-slate-200 bg-slate-50/70">
-                                  <td colSpan={6} className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
+                                  <td colSpan={7} className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
                                     Estimated total — {orders.length} job order{orders.length === 1 ? "" : "s"}
                                   </td>
-                                  <td className="px-3 py-2.5 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                                  <td className="px-3 py-2.5 text-right text-[.875rem] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                                     {formatPeso(estTotal)}
                                   </td>
                                   <td colSpan={editable ? 2 : 1} className="py-2.5" />
@@ -1213,10 +1270,11 @@ export default async function DrydockPage({
                           <div className="overflow-x-auto">
                             <table className="w-full min-w-[1240px] text-sm">
                               <thead>
-                                <tr className="border-b border-slate-200 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                                <tr className="border-b border-slate-200 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                                   <th className="py-2 pr-3">#</th>
                                   <th className="px-3 py-2">Job</th>
                                   <th className="px-3 py-2">Contractor</th>
+                                  <th className="px-3 py-2">Priority / Owner</th>
                                   <th className="px-3 py-2">Start</th>
                                   <th className="px-3 py-2">End</th>
                                   <th
@@ -1240,20 +1298,44 @@ export default async function DrydockPage({
                                   const startIso = ownStart || actualStartIso || plannedStartIso;
                                   const endIso = ownEnd || actualEndIso || plannedEndIso;
                                   const pct = Math.min(100, Math.max(0, o.percentDone));
+                                  const priority = resolvePriorityFor({
+                                    ...jobOrderPriorityInput(o, job.plannedEndDate),
+                                    urgencyOverride: o.urgencyOverride,
+                                    importanceOverride: o.importanceOverride,
+                                  });
                                   return (
-                                    <tr key={o.id} className={cn("align-top", o.revisedAt && "bg-amber-50/70")}>
+                                    <tr
+                                      key={o.id}
+                                      id={`jo-${o.id}`}
+                                      className={cn(
+                                        "align-top",
+                                        o.revisedAt && "bg-amber-50/70",
+                                        focusId === o.id && "bg-teal-50/60 ring-1 ring-inset ring-teal-300",
+                                      )}
+                                    >
                                       <td className="py-3 pr-3 font-mono text-xs font-semibold text-slate-500 tabular-nums">
                                         {o.sequence}
                                       </td>
                                       <OrderJobCell order={o} />
                                       <OrderContractorCell contractor={o.contractor} />
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <PriorityBadges
+                                          urgency={priority.urgency}
+                                          importance={priority.importance}
+                                          urgencyOverridden={Boolean(o.urgencyOverride)}
+                                          importanceOverridden={Boolean(o.importanceOverride)}
+                                        />
+                                        <div className="mt-1 text-[.8125rem] text-slate-600">
+                                          {o.assignedTo ? o.assignedTo.name : <span className="text-slate-400">Unassigned</span>}
+                                        </div>
+                                      </td>
                                       <WbsDateCells
                                         startIso={startIso}
                                         endIso={endIso}
                                         startInherited={!ownStart}
                                         endInherited={!ownEnd}
                                       />
-                                      <td className="px-3 py-3 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                      <td className="px-3 py-3 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
                                         {o.daysSpent !== null ? (
                                           o.daysSpent
                                         ) : (
@@ -1271,7 +1353,7 @@ export default async function DrydockPage({
                                               style={{ width: `${pct}%` }}
                                             />
                                           </span>
-                                          <span className="w-9 text-right text-[13px] text-slate-700 tabular-nums">
+                                          <span className="w-9 text-right text-[.875rem] text-slate-700 tabular-nums">
                                             {pct}%
                                           </span>
                                         </div>
@@ -1282,7 +1364,7 @@ export default async function DrydockPage({
                                       <td className="px-3 py-3 text-right text-xs whitespace-nowrap text-slate-500 tabular-nums">
                                         {formatPeso(o.estimatedCost)}
                                       </td>
-                                      <td className="px-3 py-3 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                                      <td className="px-3 py-3 text-right text-[.875rem] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                                         {o.actualCost !== null ? (
                                           formatPeso(o.actualCost)
                                         ) : (
@@ -1296,6 +1378,7 @@ export default async function DrydockPage({
                                             jobId={job.id}
                                             jobNumber={job.jobNumber}
                                             mode="actual"
+                                            users={users}
                                             jobPlannedStart={plannedStartIso}
                                             jobPlannedEnd={plannedEndIso}
                                             lockStructure={isApproved}
@@ -1310,17 +1393,17 @@ export default async function DrydockPage({
                               </tbody>
                               <tfoot>
                                 <tr className="border-t border-slate-200 bg-slate-50/70">
-                                  <td colSpan={6} className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
+                                  <td colSpan={7} className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
                                     Job totals — {orders.length} job order{orders.length === 1 ? "" : "s"}
                                   </td>
-                                  <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                  <td className="px-3 py-2.5 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
                                     {daysSpentTotal !== null ? (
                                       daysSpentTotal
                                     ) : (
                                       <span className="text-slate-300">—</span>
                                     )}
                                   </td>
-                                  <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                  <td className="px-3 py-2.5 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
                                     {avgPercentDone !== null ? (
                                       `${avgPercentDone}%`
                                     ) : (
@@ -1332,13 +1415,13 @@ export default async function DrydockPage({
                                     {formatPeso(estTotal)}
                                   </td>
                                   <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                                    <div className="text-[13px] font-semibold text-slate-900 tabular-nums">
+                                    <div className="text-[.875rem] font-semibold text-slate-900 tabular-nums">
                                       {actTotal !== null ? formatPeso(actTotal) : "—"}
                                     </div>
                                     {variance !== null ? (
                                       <div
                                         className={cn(
-                                          "text-[10.5px] tabular-nums",
+                                          "text-[.7188rem] tabular-nums",
                                           variance > 0 ? "text-rose-600" : "text-emerald-600",
                                         )}
                                       >
@@ -1362,7 +1445,7 @@ export default async function DrydockPage({
           </>
         )}
 
-        <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-400">
+        <p className="mt-3 flex items-start gap-1.5 text-[.75rem] leading-relaxed text-slate-400">
           <Clock className="mt-0.5 size-3.5 shrink-0" /> Only a Fleet Manager or System Admin can set a job In Progress
           (moving the vessel to Drydock). Completing, cancelling or deleting the last active job returns the vessel to
           In Service. Once completed (or all job orders are completed), Release Vessel marks the job Completed if needed and
@@ -1384,6 +1467,7 @@ export default async function DrydockPage({
   // ===========================================================================
   return (
     <div>
+      {focusId ? <FocusScroll targetId={`jo-${focusId}`} /> : null}
       <PageHeader
         title="Drydock"
         description="Plan and track vessel drydocking from a month overview, then open any vessel for its full-year week/day grid and a toggle between the pre-drydock plan and the actual drydock chart. Costs are entered per job order and summed automatically."
@@ -1391,7 +1475,7 @@ export default async function DrydockPage({
           <>
             <Link
               href="/drydock/history"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[.875rem] font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
             >
               <History className="size-4" /> Drydock History
             </Link>
@@ -1437,7 +1521,7 @@ export default async function DrydockPage({
           </SelectNative>
           <button
             type="submit"
-            className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#14315c]"
+            className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[.875rem] font-medium text-white transition-colors hover:bg-[#14315c]"
           >
             Apply
           </button>
@@ -1534,7 +1618,7 @@ export default async function DrydockPage({
               solid bars are actual dates (in-progress jobs extend to today).
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-600">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[.75rem] text-slate-600">
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-3 w-6 rounded-sm bg-teal-100 ring-1 ring-teal-400" /> Planned
             </span>
@@ -1578,14 +1662,14 @@ export default async function DrydockPage({
             <div className="min-w-[860px]">
               {/* Month header */}
               <div className="grid grid-cols-[220px_minmax(0,1fr)] border-b border-slate-200 bg-slate-50/70">
-                <div className="px-4 py-2.5 text-[10px] font-semibold tracking-[0.08em] text-slate-500 uppercase">
+                <div className="px-4 py-2.5 text-[.6875rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">
                   Vessel / job
                 </div>
                 <div className="grid grid-cols-12">
                   {MONTHS.map((m) => (
                     <div
                       key={m}
-                      className="border-l border-slate-200/70 px-1 py-2.5 text-center text-[10px] font-semibold tracking-wide text-slate-500 uppercase"
+                      className="border-l border-slate-200/70 px-1 py-2.5 text-center text-[.6875rem] font-semibold tracking-wide text-slate-500 uppercase"
                     >
                       {m}
                     </div>
@@ -1603,18 +1687,18 @@ export default async function DrydockPage({
                     <div className="flex flex-col justify-center gap-1.5 px-4 py-3">
                       <Link
                         href={drillHref(vessel.id, undefined, year, statusFilter)}
-                        className="truncate text-[13px] font-semibold text-slate-800 hover:text-teal-700 hover:underline"
+                        className="truncate text-[.875rem] font-semibold text-slate-800 hover:text-teal-700 hover:underline"
                         title={`Open ${vessel.name} full-year week/day grid`}
                       >
                         {vessel.name}
                       </Link>
                       <VesselStatusBadge status={vessel.status} />
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[.75rem] text-slate-400">
                         {vesselJobs.length} job{vesselJobs.length === 1 ? "" : "s"}
                       </div>
                       <Link
                         href={drillHref(vessel.id, undefined, year, statusFilter)}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700 hover:underline"
+                        className="inline-flex items-center gap-1 text-[.75rem] font-medium text-teal-700 hover:underline"
                       >
                         Open full-year grid →
                       </Link>
@@ -1681,7 +1765,7 @@ export default async function DrydockPage({
                               {planned ? (
                                 <div
                                   className={cn(
-                                    "absolute h-[18px] overflow-hidden rounded-md text-[10.5px] leading-[18px] font-medium whitespace-nowrap ring-1",
+                                    "absolute h-[18px] overflow-hidden rounded-md text-[.7188rem] leading-[18px] font-medium whitespace-nowrap ring-1",
                                     DRYDOCK_STATUS_BAR_CLASSES[statusKey] ?? "bg-slate-100 text-slate-700 ring-slate-300",
                                     job.status === "CANCELLED" && "opacity-60 line-through",
                                   )}
@@ -1762,7 +1846,7 @@ export default async function DrydockPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1120px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                   <th className="px-5 py-3">Job #</th>
                   <th className="px-4 py-3">Vessel / shipyard</th>
                   <th className="px-4 py-3">Scope</th>
@@ -1790,7 +1874,7 @@ export default async function DrydockPage({
                         <td className="px-5 py-3.5 whitespace-nowrap">
                           <div className="font-mono text-xs font-semibold text-slate-800">{row.jobNumber}</div>
                           {row.notes ? (
-                            <div className="mt-1 max-w-[160px] truncate text-[11px] text-slate-400" title={row.notes}>
+                            <div className="mt-1 max-w-[160px] truncate text-[.75rem] text-slate-400" title={row.notes}>
                               {row.notes}
                             </div>
                           ) : null}
@@ -1798,7 +1882,7 @@ export default async function DrydockPage({
                         <td className="px-4 py-3.5">
                           <Link
                             href={drillHref(row.vesselId, undefined, year, statusFilter)}
-                            className="text-[13px] font-medium whitespace-nowrap text-slate-700 hover:text-teal-700 hover:underline"
+                            className="text-[.875rem] font-medium whitespace-nowrap text-slate-700 hover:text-teal-700 hover:underline"
                             title={`Open ${row.vesselName} full-year week/day grid`}
                           >
                             {row.vesselName}
@@ -1806,7 +1890,7 @@ export default async function DrydockPage({
                           <div className="mt-0.5 text-xs text-slate-500">{row.yard}</div>
                         </td>
                         <td className="max-w-[280px] px-4 py-3.5">
-                          <p className="line-clamp-2 text-[12.5px] leading-relaxed text-slate-600" title={row.scope}>
+                          <p className="line-clamp-2 text-[.8438rem] leading-relaxed text-slate-600" title={row.scope}>
                             {row.scope}
                           </p>
                         </td>
@@ -1820,7 +1904,7 @@ export default async function DrydockPage({
                           <div>{formatDate(row.plannedStartDate)} →</div>
                           <div>{formatDate(row.plannedEndDate)}</div>
                           {row.status === "PLANNED" ? (
-                            <div className="mt-1 text-[11px] text-slate-400">
+                            <div className="mt-1 text-[.75rem] text-slate-400">
                               {daysToStart > 0
                                 ? `starts in ${daysToStart}d`
                                 : daysToStart === 0
@@ -1828,7 +1912,7 @@ export default async function DrydockPage({
                                   : `${Math.abs(daysToStart)}d past planned start`}
                             </div>
                           ) : row.status === "IN_PROGRESS" ? (
-                            <div className="mt-1 text-[11px] text-blue-600">
+                            <div className="mt-1 text-[.75rem] text-blue-600">
                               {daysToEnd >= 0
                                 ? `${daysToEnd}d to planned end`
                                 : `${Math.abs(daysToEnd)}d past planned end`}
@@ -1851,12 +1935,12 @@ export default async function DrydockPage({
                             <span className="text-slate-300">Not recorded</span>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                        <td className="px-4 py-3.5 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
                           {formatPeso(row.estimatedTotal)}
                         </td>
                         <td className="px-4 py-3.5 text-right whitespace-nowrap">
                           {row.actualTotal !== null ? (
-                            <div className="text-[13px] font-semibold text-slate-900 tabular-nums">
+                            <div className="text-[.875rem] font-semibold text-slate-900 tabular-nums">
                               {formatPeso(row.actualTotal)}
                             </div>
                           ) : (
@@ -1887,10 +1971,10 @@ export default async function DrydockPage({
                   <td colSpan={6} className="px-5 py-3 text-xs font-semibold text-slate-600">
                     Total — {rows.length} job{rows.length === 1 ? "" : "s"} (cancelled excluded from cost totals)
                   </td>
-                  <td className="px-4 py-3 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                  <td className="px-4 py-3 text-right text-[.875rem] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                     {formatPeso(estimatedTotal)}
                   </td>
-                  <td className="px-4 py-3 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                  <td className="px-4 py-3 text-right text-[.875rem] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                     {formatPeso(actualTotal)}
                   </td>
                   <td className="px-5 py-3" />
@@ -1901,7 +1985,7 @@ export default async function DrydockPage({
         )}
       </section>
 
-      <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-400">
+      <p className="mt-3 flex items-start gap-1.5 text-[.75rem] leading-relaxed text-slate-400">
         <Clock className="mt-0.5 size-3.5 shrink-0" /> Only a Fleet Manager or System Admin can set a job In Progress
         (moving the vessel to Drydock). Completing, cancelling or deleting the last active job returns the vessel to In
         Service. Once completed (or all job orders are completed), Release Vessel marks the job Completed if needed and

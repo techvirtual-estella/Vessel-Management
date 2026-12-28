@@ -311,12 +311,12 @@ export default async function VesselProfilePage({ params }: { params: Promise<{ 
             className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
           >
             <div className="flex items-start justify-between gap-2">
-              <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">{kpi.label}</span>
+              <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">{kpi.label}</span>
               <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${kpi.iconTint}`}>
                 <kpi.icon className="size-4" />
               </span>
             </div>
-            <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+            <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
               {kpi.value}
             </div>
             <div className="mt-2 text-xs leading-relaxed text-slate-500">{kpi.sub}</div>
@@ -353,7 +353,7 @@ export default async function VesselProfilePage({ params }: { params: Promise<{ 
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[620px] text-sm">
                   <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/60 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                    <tr className="border-b border-slate-100 bg-slate-50/60 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                       <th className="px-5 py-2.5">Certificate</th>
                       <th className="px-4 py-2.5">Cert no.</th>
                       <th className="px-4 py-2.5">Expiry</th>
@@ -366,7 +366,7 @@ export default async function VesselProfilePage({ params }: { params: Promise<{ 
                       <tr key={cert.id} className="hover:bg-slate-50/60">
                         <td className="px-5 py-2.5">
                           <div className="font-medium text-slate-800">{cert.docType}</div>
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-[.75rem] text-slate-400">
                             v{cert.version} · issued {formatDate(cert.issueDate)}
                           </div>
                         </td>
@@ -423,9 +423,9 @@ export default async function VesselProfilePage({ params }: { params: Promise<{ 
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-mono text-xs font-semibold text-slate-800">{wo.woNumber}</span>
                         <SeverityBadge severity={wo.severity} />
-                        <span className="text-[11.5px] text-slate-500">{wo.equipment?.name ?? "General"}</span>
+                        <span className="text-[.7813rem] text-slate-500">{wo.equipment?.name ?? "General"}</span>
                       </div>
-                      <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-slate-600">{wo.description}</p>
+                      <p className="mt-1 line-clamp-2 text-[.8438rem] leading-relaxed text-slate-600">{wo.description}</p>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <WorkOrderStatusBadge status={wo.status} />
@@ -461,12 +461,12 @@ export default async function VesselProfilePage({ params }: { params: Promise<{ 
               <div className="grid gap-2.5 p-4 sm:grid-cols-2">
                 {vessel.equipment.map((item) => (
                   <div key={item.id} className="rounded-lg border border-slate-200 bg-slate-50/40 p-3">
-                    <div className="text-[10.5px] font-semibold tracking-[0.06em] text-slate-400 uppercase">
+                    <div className="text-[.7188rem] font-semibold tracking-[0.06em] text-slate-400 uppercase">
                       {EQUIPMENT_CATEGORY_LABELS[item.category as EquipmentCategoryKey] ?? item.category}
                     </div>
-                    <div className="mt-0.5 text-[13px] font-medium text-slate-800">{item.name}</div>
+                    <div className="mt-0.5 text-[.875rem] font-medium text-slate-800">{item.name}</div>
                     {item.model ? <div className="mt-0.5 text-xs text-slate-500">{item.model}</div> : null}
-                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[.75rem] text-slate-500">
                       {item.runningHours !== null ? <span>{formatHours(item.runningHours)} run</span> : null}
                       <span>Last service {item.lastServiceDate ? formatDate(item.lastServiceDate) : "not recorded"}</span>
                     </div>
@@ -483,7 +483,7 @@ export default async function VesselProfilePage({ params }: { params: Promise<{ 
             <div className="border-b border-slate-100 px-5 py-3.5">
               <h2 className="text-sm font-semibold text-slate-900">Vessel particulars</h2>
             </div>
-            <dl className="divide-y divide-slate-100 px-5 text-[13px]">
+            <dl className="divide-y divide-slate-100 px-5 text-[.875rem]">
               {[
                 ["Vessel type", VESSEL_TYPE_LABELS[vessel.type as VesselTypeKey] ?? vessel.type],
                 ["Operational status", <VesselStatusBadge key="status" status={vessel.status} />],
@@ -528,8 +528,8 @@ export default async function VesselProfilePage({ params }: { params: Promise<{ 
                           <NcrStatusBadge status={ncr.status} />
                         </span>
                       </div>
-                      <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-relaxed text-slate-600">{ncr.finding}</p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[11.5px] text-slate-500">
+                      <p className="mt-1.5 line-clamp-2 text-[.8438rem] leading-relaxed text-slate-600">{ncr.finding}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[.7813rem] text-slate-500">
                         <span className={days < 0 ? "font-medium text-red-600" : ""}>
                           Due {formatDate(ncr.dueDate)}
                           {days < 0 ? ` · ${Math.abs(days)}d overdue` : days === 0 ? " · today" : ""}
@@ -560,10 +560,10 @@ export default async function VesselProfilePage({ params }: { params: Promise<{ 
                     <LifeBuoy className="size-3.5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[12.5px] font-medium text-slate-800">
+                    <div className="truncate text-[.8438rem] font-medium text-slate-800">
                       {DRILL_TYPE_META[row.type as DrillTypeKey].shortLabel}
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[.75rem] text-slate-500">
                       {row.last ? `Last ${formatDate(row.last)}` : "Never recorded"} · every {row.intervalDays}d
                     </div>
                   </div>
@@ -578,11 +578,11 @@ export default async function VesselProfilePage({ params }: { params: Promise<{ 
               <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-slate-900">
                 <Ship className="size-4 text-slate-400" /> Notes
               </h2>
-              <p className="text-[12.5px] leading-relaxed whitespace-pre-line text-slate-600">{vessel.notes}</p>
+              <p className="text-[.8438rem] leading-relaxed whitespace-pre-line text-slate-600">{vessel.notes}</p>
             </section>
           ) : null}
 
-          <p className="px-1 text-[11px] text-slate-400">
+          <p className="px-1 text-[.75rem] text-slate-400">
             Today is {formatDate(today)} · OPEX card covers {monthLabel(monthKeys[0])} to date.
           </p>
         </div>

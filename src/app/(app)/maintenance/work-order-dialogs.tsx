@@ -22,6 +22,11 @@ import {
   withdrawWorkOrderAction,
 } from "@/actions/work-orders";
 import { Field } from "@/components/shared/field";
+import {
+  PriorityOverrideFields,
+  UserSelectField,
+  type UserOptionLike,
+} from "@/components/shared/priority";
 import { SelectNative } from "@/components/shared/select-native";
 import { useAction } from "@/components/shared/use-action";
 import { Button } from "@/components/ui/button";
@@ -35,7 +40,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { SEVERITIES, SEVERITY_LABELS } from "@/lib/constants";
+import { SEVERITIES, SEVERITY_LABELS, type PriorityLevelKey } from "@/lib/constants";
 import { formatPeso } from "@/lib/format";
 
 export type VesselOption = { id: string; name: string };
@@ -56,16 +61,23 @@ export type WorkOrderRow = {
   downtimeHours: number;
   closureNotes: string;
   approvalComment: string;
+  assignedToId: string;
+  assignedToName: string | null;
+  urgencyOverride: string;
+  importanceOverride: string;
+  suggested: { urgency: PriorityLevelKey; importance: PriorityLevelKey };
 };
 
 function WorkOrderFormFields({
   vessels,
   equipment,
+  users,
   defaults,
   approvalThreshold,
 }: {
   vessels: VesselOption[];
   equipment: EquipmentOption[];
+  users: UserOptionLike[];
   defaults?: Partial<WorkOrderRow>;
   approvalThreshold: number;
 }) {
@@ -158,6 +170,24 @@ function WorkOrderFormFields({
           maxLength={2000}
         />
       </Field>
+      <UserSelectField
+        label="Assigned owner (optional)"
+        name="assignedToId"
+        id="wo-assignee"
+        users={users}
+        defaultValue={defaults?.assignedToId ?? ""}
+        hint="The assignee gets an in-app notification and a daily digest summary for their work orders."
+      />
+      <div className="hidden sm:block" />
+      <div className="sm:col-span-2">
+        <PriorityOverrideFields
+          urgencyOverride={defaults?.urgencyOverride ?? ""}
+          importanceOverride={defaults?.importanceOverride ?? ""}
+          suggested={defaults?.suggested}
+          idPrefix="wo-priority"
+          hint="Leave Auto to classify from the work order severity and cost estimate. Choosing a level stores a manual override."
+        />
+      </div>
     </div>
   );
 }
@@ -165,10 +195,12 @@ function WorkOrderFormFields({
 export function NewWorkOrderButton({
   vessels,
   equipment,
+  users,
   approvalThreshold,
 }: {
   vessels: VesselOption[];
   equipment: EquipmentOption[];
+  users: UserOptionLike[];
   approvalThreshold: number;
 }) {
   const [open, setOpen] = useState(false);
@@ -194,7 +226,7 @@ export function NewWorkOrderButton({
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={onSubmit} className="space-y-4">
-            <WorkOrderFormFields vessels={vessels} equipment={equipment} approvalThreshold={approvalThreshold} />
+            <WorkOrderFormFields vessels={vessels} equipment={equipment} users={users} approvalThreshold={approvalThreshold} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>
                 Cancel
@@ -215,6 +247,7 @@ export function WorkOrderActions({
   wo,
   vessels,
   equipment,
+  users,
   canManage,
   canApprove,
   approvalThreshold,
@@ -222,6 +255,7 @@ export function WorkOrderActions({
   wo: WorkOrderRow;
   vessels: VesselOption[];
   equipment: EquipmentOption[];
+  users: UserOptionLike[];
   canManage: boolean;
   canApprove: boolean;
   approvalThreshold: number;
@@ -404,6 +438,7 @@ export function WorkOrderActions({
             <WorkOrderFormFields
               vessels={vessels}
               equipment={equipment}
+              users={users}
               defaults={{ ...wo, equipmentId: wo.equipmentId ?? "" }}
               approvalThreshold={approvalThreshold}
             />
@@ -438,7 +473,7 @@ export function WorkOrderActions({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
-            <label htmlFor={`reject-comment-${wo.id}`} className="block text-[12.5px] font-medium text-slate-700">
+            <label htmlFor={`reject-comment-${wo.id}`} className="block text-[.8438rem] font-medium text-slate-700">
               Reason for rejection <span className="text-red-500">*</span>
             </label>
             <Textarea

@@ -114,7 +114,7 @@ export function AuditsCalendar({
           </span>
           <div>
             <h2 className="text-sm font-semibold text-slate-900">Operational calendar</h2>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[.75rem] text-slate-500">
               NCR due dates, safety drills, certificate expiries and maintenance items. Hover a day for details.
             </p>
           </div>
@@ -149,7 +149,7 @@ export function AuditsCalendar({
       </div>
 
       {/* Legend */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-5 py-2 text-[11px] text-slate-500">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-5 py-2 text-[.75rem] text-slate-500">
         {EVENT_ORDER.map((type) => {
           const meta = CALENDAR_EVENT_META[type];
           const count = events.filter((event) => event.type === type).length;
@@ -161,7 +161,7 @@ export function AuditsCalendar({
             </span>
           );
         })}
-        <span className="ml-auto text-[10.5px] text-slate-400">
+        <span className="ml-auto text-[.7188rem] text-slate-400">
           Showing {events.length} item{events.length === 1 ? "" : "s"} in {title}
           {activeTypes.length === 0 ? " · view another month with the arrows" : ""}
         </span>
@@ -172,7 +172,7 @@ export function AuditsCalendar({
         {WEEKDAYS.map((weekday) => (
           <div
             key={weekday}
-            className="px-2 py-1.5 text-center text-[10.5px] font-semibold tracking-[0.06em] text-slate-500 uppercase"
+            className="px-2 py-1.5 text-center text-[.7188rem] font-semibold tracking-[0.06em] text-slate-500 uppercase"
           >
             {weekday}
           </div>
@@ -214,7 +214,7 @@ export function AuditsCalendar({
               <div className="flex items-start justify-between gap-1">
                 <span
                   className={cn(
-                    "inline-flex size-[19px] items-center justify-center rounded-full text-[11px] leading-none font-medium tabular-nums",
+                    "inline-flex size-[19px] items-center justify-center rounded-full text-[.75rem] leading-none font-medium tabular-nums",
                     isToday
                       ? "bg-teal-600 text-white"
                       : dayEvents.length > 0
@@ -225,7 +225,7 @@ export function AuditsCalendar({
                   {cell.day}
                 </span>
                 {dayEvents.length > 2 ? (
-                  <span className="text-[9.5px] font-medium text-slate-400 tabular-nums">+{dayEvents.length - 2}</span>
+                  <span className="text-[.6563rem] font-medium text-slate-400 tabular-nums">+{dayEvents.length - 2}</span>
                 ) : null}
               </div>
 
@@ -237,7 +237,7 @@ export function AuditsCalendar({
                       <span
                         key={type}
                         className={cn(
-                          "inline-flex h-4 items-center gap-0.5 rounded px-1 text-[9.5px] leading-none font-semibold ring-1 ring-inset",
+                          "inline-flex h-4 items-center gap-0.5 rounded px-1 text-[.6563rem] leading-none font-semibold ring-1 ring-inset",
                           meta.chip,
                         )}
                         aria-label={`${count} ${meta.label}`}
@@ -260,7 +260,7 @@ export function AuditsCalendar({
                 >
                   <div className="vp-scrollbar-thin max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2.5 shadow-xl">
                     <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
-                      <span className="text-[11px] font-semibold text-slate-800 tabular-nums">
+                      <span className="text-[.75rem] font-semibold text-slate-800 tabular-nums">
                         {new Intl.DateTimeFormat("en-GB", {
                           weekday: "short",
                           day: "2-digit",
@@ -269,7 +269,7 @@ export function AuditsCalendar({
                           timeZone: "UTC",
                         }).format(new Date(`${cell.date}T00:00:00.000Z`))}
                       </span>
-                      <span className="text-[10.5px] text-slate-400">
+                      <span className="text-[.7188rem] text-slate-400">
                         {dayEvents.length} item{dayEvents.length === 1 ? "" : "s"}
                       </span>
                     </div>
@@ -280,15 +280,15 @@ export function AuditsCalendar({
                           <>
                             <div className="flex items-center gap-1.5">
                               <span className={cn("size-1.5 shrink-0 rounded-full", meta.dot)} />
-                              <span className={cn("text-[10px] font-semibold tracking-wide uppercase", meta.text)}>
+                              <span className={cn("text-[.6875rem] font-semibold tracking-wide uppercase", meta.text)}>
                                 {meta.label}
                               </span>
                             </div>
-                            <div className="mt-0.5 text-[11.5px] leading-snug font-medium text-slate-800">
+                            <div className="mt-0.5 text-[.7813rem] leading-snug font-medium text-slate-800">
                               {event.title}
                             </div>
                             {event.meta ? (
-                              <div className="mt-0.5 text-[10.5px] leading-snug text-slate-500">{event.meta}</div>
+                              <div className="mt-0.5 text-[.7188rem] leading-snug text-slate-500">{event.meta}</div>
                             ) : null}
                           </>
                         );

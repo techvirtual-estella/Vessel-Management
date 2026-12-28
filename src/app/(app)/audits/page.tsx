@@ -21,25 +21,30 @@ import {
   DRILL_TYPE_META,
   NCR_STATUSES,
   NCR_STATUS_LABELS,
+  QUADRANTS,
+  QUADRANT_META,
   SEVERITIES,
   SEVERITY_LABELS,
   WORK_ORDER_STATUS_LABELS,
   type AuditTypeKey,
   type DrillTypeKey,
   type NcrStatusKey,
+  type QuadrantKey,
   type SeverityKey,
   type WorkOrderStatusKey,
 } from "@/lib/constants";
 import { addDaysIso, daysUntil, formatDate, formatDateTime, toIsoDate, todayIso } from "@/lib/dates";
 import { getDrillStatus, type DrillStatusKey } from "@/lib/drill-status";
+import { quadrantForPriority, resolvePriorityFor, suggestPriority } from "@/lib/priority";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButtons, type ExportPayload } from "@/components/shared/export-buttons";
+import { FocusScroll } from "@/components/shared/focus-scroll";
 import { PageHeader } from "@/components/shared/page-header";
 import { SelectNative } from "@/components/shared/select-native";
 import { TabNav } from "@/components/shared/tab-nav";
 import { Pill, type Tone } from "@/components/shared/badges";
 import { AuditsCalendar, type CalendarEvent } from "./audits-calendar";
-import { DeleteDrillButton, LogDrillButton } from "./drill-dialogs";
+import { ConvertDrillTaskButton, DeleteDrillButton, LogDrillButton } from "./drill-dialogs";
 import { NewNcrButton, NcrCard, type NcrRow } from "./ncr-dialogs";
 
 export const metadata = { title: "Audits & NCRs" };
@@ -92,6 +97,9 @@ export default async function AuditsPage({
   const ncrStatusFilter = (NCR_STATUSES as readonly string[]).includes(ncrStatusRaw) ? ncrStatusRaw : "";
   const severityFilter = one(params.severity);
   const auditTypeFilter = one(params.auditType);
+  const priorityRaw = one(params.priority);
+  const priorityFilter = (QUADRANTS as readonly string[]).includes(priorityRaw) ? priorityRaw : "";
+  const focusId = one(params.focus);
 
   // Calendar month (?month=YYYY-MM); defaults to the current portal month.
   const today = todayIso();
@@ -212,35 +220,55 @@ export default async function AuditsPage({
   // ---------------------------------------------------------------------------
   // NCR rows, stats and filtering
   // ---------------------------------------------------------------------------
-  const ncrRows: (NcrRow & { dueIso: string; closedAtMs: number })[] = ncrs.map((ncr) => ({
-    id: ncr.id,
-    ncrNumber: ncr.ncrNumber,
-    vesselId: ncr.vesselId,
-    vesselName: ncr.vessel.name,
-    auditType: ncr.auditType,
-    finding: ncr.finding,
-    severity: ncr.severity,
-    status: ncr.status,
-    assignedToId: ncr.assignedTo?.id ?? "",
-    assignedToName: ncr.assignedTo?.name ?? "",
-    dueDate: toIsoDate(ncr.dueDate),
-    dueIso: toIsoDate(ncr.dueDate),
-    rootCause: ncr.rootCause ?? "",
-    correctiveAction: ncr.correctiveAction ?? "",
-    closureNotes: ncr.closureNotes ?? "",
-    closedAtLabel: ncr.closedAt ? formatDate(ncr.closedAt) : "",
-    closedAtMs: ncr.closedAt ? ncr.closedAt.getTime() : 0,
-    closedByName: ncr.closedBy?.name ?? "",
-    createdLabel: formatDate(ncr.createdAt),
-    evidence: ncr.evidence.map((ev) => ({
-      id: ev.id,
-      fileId: ev.fileId,
-      fileName: ev.file.originalName,
-      mimeType: ev.file.mimeType,
-      caption: ev.caption ?? "",
-      uploadedLabel: formatDate(ev.createdAt),
-    })),
-  }));
+  const ncrRows: (NcrRow & { dueIso: string; closedAtMs: number; quadrant: QuadrantKey })[] = ncrs.map((ncr) => {
+    const dueIso = toIsoDate(ncr.dueDate);
+    const baseInput = { daysUntilDue: daysUntil(dueIso), severity: ncr.severity };
+    const suggested = suggestPriority(baseInput);
+    const resolved = resolvePriorityFor({
+      ...baseInput,
+      urgencyOverride: ncr.urgencyOverride,
+      importanceOverride: ncr.importanceOverride,
+    });
+    return {
+      id: ncr.id,
+      ncrNumber: ncr.ncrNumber,
+      vesselId: ncr.vesselId,
+      vesselName: ncr.vessel.name,
+      auditType: ncr.auditType,
+      finding: ncr.finding,
+      severity: ncr.severity,
+      status: ncr.status,
+      assignedToId: ncr.assignedTo?.id ?? "",
+      assignedToName: ncr.assignedTo?.name ?? "",
+      dueDate: dueIso,
+      dueIso,
+      rootCause: ncr.rootCause ?? "",
+      correctiveAction: ncr.correctiveAction ?? "",
+      closureNotes: ncr.closureNotes ?? "",
+      closedAtLabel: ncr.closedAt ? formatDate(ncr.closedAt) : "",
+      closedAtMs: ncr.closedAt ? ncr.closedAt.getTime() : 0,
+      closedByName: ncr.closedBy?.name ?? "",
+      createdLabel: formatDate(ncr.createdAt),
+      urgencyOverride: ncr.urgencyOverride ?? "",
+      importanceOverride: ncr.importanceOverride ?? "",
+      suggested,
+      urgency: resolved.urgency,
+      importance: resolved.importance,
+      quadrant: quadrantForPriority({
+        ...baseInput,
+        urgencyOverride: ncr.urgencyOverride,
+        importanceOverride: ncr.importanceOverride,
+      }),
+      evidence: ncr.evidence.map((ev) => ({
+        id: ev.id,
+        fileId: ev.fileId,
+        fileName: ev.file.originalName,
+        mimeType: ev.file.mimeType,
+        caption: ev.caption ?? "",
+        uploadedLabel: formatDate(ev.createdAt),
+      })),
+    };
+  });
 
   const openNcrRows = ncrRows.filter((n) => n.status !== "CLOSED");
   const closedNcrRows = ncrRows.filter((n) => n.status === "CLOSED");
@@ -255,6 +283,7 @@ export default async function AuditsPage({
     .filter((n) => (ncrStatusFilter ? n.status === ncrStatusFilter : true))
     .filter((n) => (severityFilter && (SEVERITIES as readonly string[]).includes(severityFilter) ? n.severity === severityFilter : true))
     .filter((n) => (auditTypeFilter && (AUDIT_TYPES as readonly string[]).includes(auditTypeFilter) ? n.auditType === auditTypeFilter : true))
+    .filter((n) => (priorityFilter ? n.quadrant === priorityFilter : true))
     .filter((n) => (vesselFilter ? n.vesselId === vesselFilter : true))
     .filter((n) =>
       ncrQuery
@@ -277,7 +306,9 @@ export default async function AuditsPage({
       return a.dueIso.localeCompare(b.dueIso);
     });
 
-  const hasNcrFilters = Boolean(ncrStatusFilter || severityFilter || auditTypeFilter || vesselFilter || searchQuery);
+  const hasNcrFilters = Boolean(
+    ncrStatusFilter || severityFilter || auditTypeFilter || priorityFilter || vesselFilter || searchQuery,
+  );
   const ncrClearHref = `/audits${vesselFilter ? `?vessel=${vesselFilter}` : ""}`;
 
   const ncrExport: ExportPayload = {
@@ -291,6 +322,7 @@ export default async function AuditsPage({
       { header: "Audit Type", key: "auditType" },
       { header: "Severity", key: "severity" },
       { header: "Status", key: "status" },
+      { header: "Priority", key: "priority" },
       { header: "Finding", key: "finding" },
       { header: "Root Cause", key: "rootCause" },
       { header: "Corrective / Preventive Action", key: "capa" },
@@ -310,6 +342,7 @@ export default async function AuditsPage({
         auditType: AUDIT_TYPE_LABELS[n.auditType as AuditTypeKey] ?? n.auditType,
         severity: SEVERITY_LABELS[n.severity as SeverityKey] ?? n.severity,
         status: NCR_STATUS_LABELS[n.status as NcrStatusKey] ?? n.status,
+        priority: `${QUADRANT_META[n.quadrant].label} (U ${n.urgency} / I ${n.importance})`,
         finding: n.finding,
         rootCause: n.rootCause,
         capa: n.correctiveAction,
@@ -390,8 +423,8 @@ export default async function AuditsPage({
   // Render helpers
   // ---------------------------------------------------------------------------
   const kpiCard = "rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
-  const kpiLabel = "text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase";
-  const kpiValue = "mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums";
+  const kpiLabel = "text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase";
+  const kpiValue = "mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums";
   const kpiSub = "mt-2 text-xs leading-relaxed text-slate-500";
   const vesselParam = vesselFilter ? `vessel=${vesselFilter}` : "";
 
@@ -554,6 +587,14 @@ export default async function AuditsPage({
                   </option>
                 ))}
               </SelectNative>
+              <SelectNative name="priority" defaultValue={priorityFilter} aria-label="Filter by priority quadrant" wrapperClassName="w-[150px]">
+                <option value="">All priorities</option>
+                {QUADRANTS.map((q) => (
+                  <option key={q} value={q}>
+                    {QUADRANT_META[q].label}
+                  </option>
+                ))}
+              </SelectNative>
               <SelectNative name="vessel" defaultValue={vesselFilter} aria-label="Filter by vessel" wrapperClassName="w-[150px]">
                 <option value="">All vessels</option>
                 {vessels.map((v) => (
@@ -564,7 +605,7 @@ export default async function AuditsPage({
               </SelectNative>
               <button
                 type="submit"
-                className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#14315c]"
+                className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[.875rem] font-medium text-white transition-colors hover:bg-[#14315c]"
               >
                 Apply
               </button>
@@ -608,8 +649,16 @@ export default async function AuditsPage({
             </div>
           ) : (
             <div className="mt-4 space-y-3.5">
+              {focusId ? <FocusScroll targetId={`ncr-${focusId}`} /> : null}
               {filteredNcrs.map((row) => (
-                <NcrCard key={row.id} ncr={row} vessels={vesselOptions} users={userOptions} canManage={canManageNcrs} />
+                <NcrCard
+                  key={row.id}
+                  ncr={row}
+                  vessels={vesselOptions}
+                  users={userOptions}
+                  canManage={canManageNcrs}
+                  focused={row.id === focusId}
+                />
               ))}
             </div>
           )}
@@ -730,7 +779,7 @@ export default async function AuditsPage({
                   {formatDate(today)}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[.75rem] text-slate-500">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="size-2 rounded-full bg-emerald-500" /> Current
                 </span>
@@ -767,13 +816,13 @@ export default async function AuditsPage({
                 <table className="w-full min-w-[780px] border-separate border-spacing-0 text-sm">
                   <thead>
                     <tr>
-                      <th className="sticky left-0 z-10 border-b border-slate-200 bg-slate-50/95 px-5 py-3 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                      <th className="sticky left-0 z-10 border-b border-slate-200 bg-slate-50/95 px-5 py-3 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                         Drill type
                       </th>
                       {matrixVessels.map((v) => (
                         <th
                           key={v.id}
-                          className="border-b border-l border-slate-200 bg-slate-50/70 px-4 py-3 text-left align-bottom text-[11px] font-semibold tracking-[0.04em] text-slate-600 uppercase"
+                          className="border-b border-l border-slate-200 bg-slate-50/70 px-4 py-3 text-left align-bottom text-[.75rem] font-semibold tracking-[0.04em] text-slate-600 uppercase"
                         >
                           <Link href={`/vessels/${v.id}`} className="hover:text-teal-700 hover:underline">
                             {v.name}
@@ -788,8 +837,8 @@ export default async function AuditsPage({
                       return (
                         <tr key={type} className="group">
                           <th className="sticky left-0 z-10 border-b border-slate-100 bg-white px-5 py-3.5 text-left align-top font-normal group-hover:bg-slate-50/60">
-                            <div className="text-[13px] font-medium text-slate-800">{meta.label}</div>
-                            <div className="mt-0.5 text-[11px] text-slate-400">Every {meta.intervalDays} days</div>
+                            <div className="text-[.875rem] font-medium text-slate-800">{meta.label}</div>
+                            <div className="mt-0.5 text-[.75rem] text-slate-400">Every {meta.intervalDays} days</div>
                           </th>
                           {matrixVessels.map((v) => {
                             const cell = matrix.get(`${v.id}::${type}`)!;
@@ -803,7 +852,7 @@ export default async function AuditsPage({
                                     <Pill tone={DRILL_TONE[cell.status]} dot>
                                       {cellPillLabel(cell)}
                                     </Pill>
-                                    <div className="mt-1.5 text-[11.5px] text-slate-600 tabular-nums">
+                                    <div className="mt-1.5 text-[.7813rem] text-slate-600 tabular-nums">
                                       {cell.lastIso ? (
                                         <>
                                           Last{" "}
@@ -814,22 +863,32 @@ export default async function AuditsPage({
                                       )}
                                     </div>
                                     {cell.nextDue ? (
-                                      <div className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
+                                      <div className="mt-0.5 text-[.75rem] text-slate-400 tabular-nums">
                                         {cell.status === "OVERDUE"
                                           ? `Was due ${formatDate(cell.nextDue)}`
                                           : `Next due ${formatDate(cell.nextDue)}`}
                                       </div>
                                     ) : null}
                                   </div>
-                                  {canManageDrills ? (
-                                    <LogDrillButton
-                                      vessels={vesselOptions}
-                                      defaultVesselId={v.id}
-                                      defaultDrillType={type}
-                                      compact
-                                      label={`Log ${meta.label} for ${v.name}`}
-                                    />
-                                  ) : null}
+                                  <div className="flex shrink-0 items-center gap-0.5">
+                                    {cell.status !== "CURRENT" ? (
+                                      <ConvertDrillTaskButton
+                                        vesselId={v.id}
+                                        drillType={type}
+                                        dueDate={cell.nextDue ?? today}
+                                        label={`${meta.label} due — ${v.name}`}
+                                      />
+                                    ) : null}
+                                    {canManageDrills ? (
+                                      <LogDrillButton
+                                        vessels={vesselOptions}
+                                        defaultVesselId={v.id}
+                                        defaultDrillType={type}
+                                        compact
+                                        label={`Log ${meta.label} for ${v.name}`}
+                                      />
+                                    ) : null}
+                                  </div>
                                 </div>
                               </td>
                             );
@@ -841,7 +900,7 @@ export default async function AuditsPage({
                 </table>
               </div>
             )}
-            <div className="border-t border-slate-100 px-5 py-2.5 text-[11px] text-slate-400">
+            <div className="border-t border-slate-100 px-5 py-2.5 text-[.75rem] text-slate-400">
               Intervals: Fire and Abandon Ship every 30 days · Enclosed Space every 60 days · Man Overboard, Collision /
               Grounding, Oil Spill and Other every 90 days.
             </div>
@@ -884,7 +943,7 @@ export default async function AuditsPage({
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[820px] text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                    <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                       <th className="px-5 py-3">Completed</th>
                       <th className="px-4 py-3">Vessel</th>
                       <th className="px-4 py-3">Drill type</th>
@@ -905,16 +964,16 @@ export default async function AuditsPage({
                           <td className="px-4 py-3.5">
                             <Link
                               href={`/vessels/${d.vesselId}`}
-                              className="text-[13px] font-medium whitespace-nowrap text-slate-700 hover:text-teal-700 hover:underline"
+                              className="text-[.875rem] font-medium whitespace-nowrap text-slate-700 hover:text-teal-700 hover:underline"
                             >
                               {d.vessel.name}
                             </Link>
                           </td>
                           <td className="max-w-[220px] px-4 py-3.5">
-                            <div className="text-[12.5px] font-medium text-slate-800">{meta?.label ?? d.drillType}</div>
-                            <div className="mt-0.5 text-[11px] text-slate-400">Every {meta?.intervalDays ?? "—"} days</div>
+                            <div className="text-[.8438rem] font-medium text-slate-800">{meta?.label ?? d.drillType}</div>
+                            <div className="mt-0.5 text-[.75rem] text-slate-400">Every {meta?.intervalDays ?? "—"} days</div>
                           </td>
-                          <td className="max-w-[340px] px-4 py-3.5 text-[12.5px] leading-relaxed text-slate-600">
+                          <td className="max-w-[340px] px-4 py-3.5 text-[.8438rem] leading-relaxed text-slate-600">
                             {d.remarks ? (
                               <span className="whitespace-pre-line">{d.remarks}</span>
                             ) : (
@@ -947,7 +1006,7 @@ export default async function AuditsPage({
         </>
       )}
 
-      <p className="mt-3 text-[11px] text-slate-400">Data as of {formatDateTime(new Date())} (Asia/Manila).</p>
+      <p className="mt-3 text-[.75rem] text-slate-400">Data as of {formatDateTime(new Date())} (Asia/Manila).</p>
     </div>
   );
 }

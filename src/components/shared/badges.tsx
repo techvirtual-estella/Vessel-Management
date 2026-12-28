@@ -65,7 +65,7 @@ export function Pill({
   return (
     <span
       className={cn(
-        "inline-flex h-5 w-fit shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ring-1 ring-inset",
+        "inline-flex h-5 w-fit shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[.75rem] font-medium whitespace-nowrap ring-1 ring-inset",
         TONE_CLASSES[tone],
         className,
       )}
@@ -206,7 +206,7 @@ export function JobOrderStatusBadge({ status }: { status: string }) {
 export function BunkerGradeBadge({ grade }: { grade: string }) {
   const key = grade as BunkerGradeKey;
   return (
-    <span className="inline-flex h-5 items-center rounded-md bg-slate-100 px-1.5 font-mono text-[11px] font-medium whitespace-nowrap text-slate-700">
+    <span className="inline-flex h-5 items-center rounded-md bg-slate-100 px-1.5 font-mono text-[.75rem] font-medium whitespace-nowrap text-slate-700">
       {BUNKER_GRADE_META[key]?.shortLabel ?? grade}
     </span>
   );
@@ -215,7 +215,7 @@ export function BunkerGradeBadge({ grade }: { grade: string }) {
 export function AuditTypeBadge({ auditType }: { auditType: string }) {
   const key = auditType as AuditTypeKey;
   return (
-    <span className="inline-flex h-5 items-center rounded-md border border-slate-200 bg-white px-1.5 text-[11px] font-medium text-slate-600">
+    <span className="inline-flex h-5 items-center rounded-md border border-slate-200 bg-white px-1.5 text-[.75rem] font-medium text-slate-600">
       {AUDIT_TYPE_LABELS[key] ?? auditType}
     </span>
   );
@@ -227,7 +227,7 @@ export function CertExpiryBadge({ expiryDate }: { expiryDate: Date | string }) {
   return (
     <span
       className={cn(
-        "inline-flex h-5 w-fit shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ring-1 ring-inset",
+        "inline-flex h-5 w-fit shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[.75rem] font-medium whitespace-nowrap ring-1 ring-inset",
         CERT_STATUS_CLASSES[status],
       )}
       title={days < 0 ? `Expired ${Math.abs(days)} day(s) ago` : `${days} day(s) until expiry`}

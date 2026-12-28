@@ -449,12 +449,12 @@ export default async function DashboardPage() {
     fleet: (
       <Link href="/vessels" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Fleet</span>
+          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Fleet</span>
           <span className="flex size-8 items-center justify-center rounded-lg bg-[#0c2140] text-teal-300">
             <Ship className="size-4" />
           </span>
         </div>
-        <div className="mt-1.5 text-[28px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+        <div className="mt-1.5 text-[1.875rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
           {vessels.length}
         </div>
         <div className="mt-2 text-xs leading-relaxed text-slate-500">
@@ -466,7 +466,7 @@ export default async function DashboardPage() {
     certs: (
       <Link href="/certificates" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">
+          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">
             Certificates needing attention
           </span>
           <span
@@ -477,7 +477,7 @@ export default async function DashboardPage() {
             <FileWarning className="size-4" />
           </span>
         </div>
-        <div className="mt-1.5 text-[28px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+        <div className="mt-1.5 text-[1.875rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
           {certsAttentionCount}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
@@ -500,14 +500,14 @@ export default async function DashboardPage() {
     approvals: (
       <Link href="/maintenance?status=PENDING_APPROVAL" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">
+          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">
             Pending approvals
           </span>
           <span className="flex size-8 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
             <Stamp className="size-4" />
           </span>
         </div>
-        <div className="mt-1.5 text-[28px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+        <div className="mt-1.5 text-[1.875rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
           {pendingWos.length}
         </div>
         <div className="mt-2 text-xs leading-relaxed text-slate-500">
@@ -526,7 +526,7 @@ export default async function DashboardPage() {
     ncrs: (
       <Link href="/audits" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Open NCRs</span>
+          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Open NCRs</span>
           <span
             className={`flex size-8 items-center justify-center rounded-lg ${
               overdueNcrCount > 0 ? "bg-red-50 text-red-600" : "bg-sky-50 text-sky-600"
@@ -535,7 +535,7 @@ export default async function DashboardPage() {
             <ClipboardList className="size-4" />
           </span>
         </div>
-        <div className="mt-1.5 text-[28px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+        <div className="mt-1.5 text-[1.875rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
           {openNcrs.length}
         </div>
         <div className="mt-2 text-xs leading-relaxed text-slate-500">
@@ -552,7 +552,7 @@ export default async function DashboardPage() {
     opex: (
       <Link href="/opex" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">
+          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">
             OPEX this month
           </span>
           <span className="flex size-8 items-center justify-center rounded-lg bg-teal-50 text-teal-600">
@@ -560,7 +560,7 @@ export default async function DashboardPage() {
           </span>
         </div>
         <div
-          className="mt-1.5 text-[28px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums"
+          className="mt-1.5 text-[1.875rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums"
           title={formatPeso(monthTotal)}
         >
           {formatPesoCompact(monthTotal)}
@@ -584,7 +584,7 @@ export default async function DashboardPage() {
     drills: (
       <Link href="/audits?tab=drills" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">
+          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">
             Drill readiness
           </span>
           <span
@@ -595,7 +595,7 @@ export default async function DashboardPage() {
             <LifeBuoy className="size-4" />
           </span>
         </div>
-        <div className="mt-1.5 text-[28px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+        <div className="mt-1.5 text-[1.875rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
           {fleetDrills.pct}%
         </div>
         <div className="mt-2 text-xs leading-relaxed text-slate-500">
@@ -683,7 +683,7 @@ export default async function DashboardPage() {
                         <div className="min-w-0">
                           <Link
                             href={`/vessels/${vessel.id}`}
-                            className="block truncate text-[15px] font-semibold text-slate-900 hover:text-teal-700"
+                            className="block truncate text-[1.0625rem] font-semibold text-slate-900 hover:text-teal-700"
                           >
                             {vessel.name}
                           </Link>
@@ -702,7 +702,7 @@ export default async function DashboardPage() {
                     </div>
 
                     <div className="mt-4">
-                      <div className="flex items-center justify-between text-[11.5px]">
+                      <div className="flex items-center justify-between text-[.7813rem]">
                         <span className="font-medium text-slate-600">Certificate health</span>
                         <span className="text-slate-500">{certTotal} active</span>
                       </div>
@@ -719,7 +719,7 @@ export default async function DashboardPage() {
                           )
                         )}
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[.75rem] text-slate-600">
                         {certTotal === 0 ? (
                           <span className="text-slate-400">No active certificates on file</span>
                         ) : (
@@ -736,41 +736,41 @@ export default async function DashboardPage() {
                     <div className="mt-4 grid grid-cols-4 gap-2 rounded-lg bg-slate-50 p-2.5 text-center ring-1 ring-slate-100">
                       <div>
                         <div
-                          className={`text-[17px] leading-none font-semibold tabular-nums ${
+                          className={`text-[1.1875rem] leading-none font-semibold tabular-nums ${
                             (pendingWosByVessel.get(vessel.id) ?? 0) > 0 ? "text-amber-600" : "text-slate-800"
                           }`}
                         >
                           {pendingWosByVessel.get(vessel.id) ?? 0}
                         </div>
-                        <div className="mt-1 text-[10px] font-medium tracking-wide text-slate-500 uppercase">Pending</div>
+                        <div className="mt-1 text-[.6875rem] font-medium tracking-wide text-slate-500 uppercase">Pending</div>
                       </div>
                       <div>
-                        <div className="text-[17px] leading-none font-semibold text-slate-800 tabular-nums">
+                        <div className="text-[1.1875rem] leading-none font-semibold text-slate-800 tabular-nums">
                           {openWosByVessel.get(vessel.id) ?? 0}
                         </div>
-                        <div className="mt-1 text-[10px] font-medium tracking-wide text-slate-500 uppercase">Open WOs</div>
+                        <div className="mt-1 text-[.6875rem] font-medium tracking-wide text-slate-500 uppercase">Open WOs</div>
                       </div>
                       <div>
                         <div
-                          className={`text-[17px] leading-none font-semibold tabular-nums ${
+                          className={`text-[1.1875rem] leading-none font-semibold tabular-nums ${
                             ncr.overdue > 0 ? "text-red-600" : "text-slate-800"
                           }`}
                         >
                           {ncr.open}
                         </div>
-                        <div className="mt-1 text-[10px] font-medium tracking-wide text-slate-500 uppercase">
+                        <div className="mt-1 text-[.6875rem] font-medium tracking-wide text-slate-500 uppercase">
                           {ncr.overdue > 0 ? `${ncr.overdue} overdue` : "Open NCRs"}
                         </div>
                       </div>
                       <div>
                         <div
-                          className={`text-[17px] leading-none font-semibold tabular-nums ${
+                          className={`text-[1.1875rem] leading-none font-semibold tabular-nums ${
                             drillSummary.overdue > 0 ? "text-orange-600" : "text-slate-800"
                           }`}
                         >
                           {drillSummary.overdue}
                         </div>
-                        <div className="mt-1 text-[10px] font-medium tracking-wide text-slate-500 uppercase">
+                        <div className="mt-1 text-[.6875rem] font-medium tracking-wide text-slate-500 uppercase">
                           Drills due
                         </div>
                       </div>
@@ -778,13 +778,13 @@ export default async function DashboardPage() {
 
                     <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
                       {nextCert && nextCertStatus ? (
-                        <div className="flex min-w-0 items-center gap-2 text-[11.5px] text-slate-500">
+                        <div className="flex min-w-0 items-center gap-2 text-[.7813rem] text-slate-500">
                           <span className="shrink-0">Next expiry</span>
                           <span className="truncate font-medium text-slate-700">{nextCert.docType}</span>
                           <CertExpiryBadge expiryDate={nextCert.expiryDate} />
                         </div>
                       ) : (
-                        <span className="text-[11.5px] text-slate-400">No expiry tracked</span>
+                        <span className="text-[.7813rem] text-slate-400">No expiry tracked</span>
                       )}
                       <Link href={`/vessels/${vessel.id}`} className={panelLink}>
                         Profile <ArrowRight className="size-3.5" />
@@ -812,7 +812,7 @@ export default async function DashboardPage() {
         </div>
         {certsNeedingAttention.length === 0 ? (
           <div className="px-5 py-6">
-            <div className="flex items-center gap-3 rounded-lg border border-dashed border-emerald-200 bg-emerald-50/50 px-4 py-3.5 text-[13px] text-emerald-800">
+            <div className="flex items-center gap-3 rounded-lg border border-dashed border-emerald-200 bg-emerald-50/50 px-4 py-3.5 text-[.875rem] text-emerald-800">
               <CheckCircle2 className="size-5 shrink-0 text-emerald-600" />
               All active certificates are valid for more than 90 days.
             </div>
@@ -822,7 +822,7 @@ export default async function DashboardPage() {
             {certsNeedingAttention.slice(0, 7).map(({ cert, days }) => (
               <div key={cert.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-3">
                 <div className="min-w-0 flex-1 basis-56">
-                  <div className="truncate text-[13px] font-medium text-slate-800">{cert.docType}</div>
+                  <div className="truncate text-[.875rem] font-medium text-slate-800">{cert.docType}</div>
                   <div className="mt-0.5 truncate text-xs text-slate-500">
                     {cert.vessel.name} · {cert.certNumber}
                   </div>
@@ -895,12 +895,12 @@ export default async function DashboardPage() {
         <ul className="space-y-3 px-4 py-3.5">
           {recentAudits.map((entry) => (
             <li key={entry.id} className="flex gap-2.5">
-              <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+              <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[.6875rem] font-semibold text-slate-600 ring-1 ring-slate-200">
                 {entry.user ? initials(entry.user.name) : "SYS"}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[12.5px] leading-snug text-slate-700">{entry.summary ?? entry.action}</p>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-400">
+                <p className="text-[.8438rem] leading-snug text-slate-700">{entry.summary ?? entry.action}</p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[.75rem] text-slate-400">
                   <span>{entry.user?.name ?? "System"}</span>
                   <span>·</span>
                   <time dateTime={entry.createdAt.toISOString()} title={formatDateTime(entry.createdAt)}>
@@ -911,7 +911,7 @@ export default async function DashboardPage() {
             </li>
           ))}
         </ul>
-        <div className="border-t border-slate-100 px-4 py-2.5 text-[11px] text-slate-400">
+        <div className="border-t border-slate-100 px-4 py-2.5 text-[.75rem] text-slate-400">
           {totalAuditCount.toLocaleString("en-PH")} audit entries recorded
         </div>
       </section>
@@ -933,7 +933,7 @@ export default async function DashboardPage() {
         <div className="grid gap-2 p-4 sm:grid-cols-3">
           <Link
             href="/maintenance?status=IN_PROGRESS"
-            className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] ring-1 ring-slate-100 transition-colors hover:bg-slate-100"
+            className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 text-[.875rem] ring-1 ring-slate-100 transition-colors hover:bg-slate-100"
           >
             <span className="inline-flex items-center gap-2 text-slate-700">
               <Wrench className="size-3.5 text-blue-500" /> In progress
@@ -944,7 +944,7 @@ export default async function DashboardPage() {
           </Link>
           <Link
             href="/maintenance?status=PENDING_APPROVAL"
-            className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] ring-1 ring-slate-100 transition-colors hover:bg-slate-100"
+            className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 text-[.875rem] ring-1 ring-slate-100 transition-colors hover:bg-slate-100"
           >
             <span className="inline-flex items-center gap-2 text-slate-700">
               <Stamp className="size-3.5 text-amber-500" /> Pending
@@ -955,7 +955,7 @@ export default async function DashboardPage() {
           </Link>
           <Link
             href="/maintenance?status=REPORTED"
-            className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] ring-1 ring-slate-100 transition-colors hover:bg-slate-100"
+            className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 text-[.875rem] ring-1 ring-slate-100 transition-colors hover:bg-slate-100"
           >
             <span className="inline-flex items-center gap-2 text-slate-700">
               <FilePenLine className="size-3.5 text-slate-500" /> Reported
@@ -973,11 +973,11 @@ export default async function DashboardPage() {
                   href="/maintenance"
                   className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 transition-colors hover:bg-slate-50/70"
                 >
-                  <span className="font-mono text-[11px] font-semibold text-slate-700">{wo.woNumber}</span>
-                  <span className="min-w-0 flex-1 basis-40 truncate text-[12.5px] text-slate-600" title={wo.description}>
+                  <span className="font-mono text-[.75rem] font-semibold text-slate-700">{wo.woNumber}</span>
+                  <span className="min-w-0 flex-1 basis-40 truncate text-[.8438rem] text-slate-600" title={wo.description}>
                     {wo.description}
                   </span>
-                  <span className="text-[11px] text-slate-400">{wo.vessel.name}</span>
+                  <span className="text-[.75rem] text-slate-400">{wo.vessel.name}</span>
                   <SeverityBadge severity={wo.severity} />
                   <WorkOrderStatusBadge status={wo.status} />
                 </Link>
@@ -1003,7 +1003,7 @@ export default async function DashboardPage() {
         </div>
         {openNcrs.length === 0 ? (
           <div className="px-5 py-6">
-            <div className="flex items-center gap-3 rounded-lg border border-dashed border-emerald-200 bg-emerald-50/50 px-4 py-3.5 text-[13px] text-emerald-800">
+            <div className="flex items-center gap-3 rounded-lg border border-dashed border-emerald-200 bg-emerald-50/50 px-4 py-3.5 text-[.875rem] text-emerald-800">
               <CheckCircle2 className="size-5 shrink-0 text-emerald-600" />
               No open NCRs — all audit findings are closed.
             </div>
@@ -1020,8 +1020,8 @@ export default async function DashboardPage() {
                 >
                   <div className="min-w-0 flex-1 basis-56">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] font-semibold text-slate-700">{ncr.ncrNumber}</span>
-                      <span className="text-[12.5px] font-medium text-slate-800">{ncr.vessel.name}</span>
+                      <span className="font-mono text-[.75rem] font-semibold text-slate-700">{ncr.ncrNumber}</span>
+                      <span className="text-[.8438rem] font-medium text-slate-800">{ncr.vessel.name}</span>
                       <SeverityBadge severity={ncr.severity} />
                     </div>
                     <div className="mt-0.5 line-clamp-1 text-xs text-slate-500" title={ncr.finding}>
@@ -1061,7 +1061,7 @@ export default async function DashboardPage() {
           </Link>
         </div>
         {drillVesselRows.length === 0 ? (
-          <div className="px-5 py-6 text-[13px] text-slate-500">No vessels registered yet.</div>
+          <div className="px-5 py-6 text-[.875rem] text-slate-500">No vessels registered yet.</div>
         ) : (
           <div className="divide-y divide-slate-100">
             {drillVesselRows.slice(0, 7).map((row) => (
@@ -1071,7 +1071,7 @@ export default async function DashboardPage() {
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 transition-colors hover:bg-slate-50/70"
               >
                 <div className="min-w-0 flex-1 basis-44">
-                  <div className="truncate text-[13px] font-medium text-slate-800">{row.vessel.name}</div>
+                  <div className="truncate text-[.875rem] font-medium text-slate-800">{row.vessel.name}</div>
                   <div className="mt-0.5 text-xs text-slate-500">
                     {row.current} of {row.total} current
                     {row.overdueTypes.length > 0 ? ` · due: ${row.overdueTypes.join(", ")}` : " · all drills current"}
@@ -1107,7 +1107,7 @@ export default async function DashboardPage() {
         </div>
         <div className="p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div className="text-[22px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+            <div className="text-[1.5rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
               {formatPeso(monthTotal)}
             </div>
             {opexDeltaPct !== null ? (
@@ -1145,7 +1145,7 @@ export default async function DashboardPage() {
               );
             })}
           </div>
-          <p className="mt-3 text-[11px] text-slate-400">
+          <p className="mt-3 text-[.75rem] text-slate-400">
             Fuel spend this month: {formatPeso(monthFuel)}. Bunker purchases and drydock actual costs post here
             automatically.
           </p>
@@ -1167,7 +1167,7 @@ export default async function DashboardPage() {
           </Link>
         </div>
         {drydockHighlights.length === 0 ? (
-          <div className="px-5 py-6 text-[13px] text-slate-500">
+          <div className="px-5 py-6 text-[.875rem] text-slate-500">
             No drydock jobs on record. Schedule one from the Drydock module to see it here.
           </div>
         ) : (
@@ -1183,8 +1183,8 @@ export default async function DashboardPage() {
                 >
                   <div className="min-w-0 flex-1 basis-52">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] font-semibold text-slate-700">{job.jobNumber}</span>
-                      <span className="text-[13px] font-medium text-slate-800">{job.vessel.name}</span>
+                      <span className="font-mono text-[.75rem] font-semibold text-slate-700">{job.jobNumber}</span>
+                      <span className="text-[.875rem] font-medium text-slate-800">{job.vessel.name}</span>
                       <DrydockStatusBadge status={job.status} />
                     </div>
                     <div className="mt-0.5 truncate text-xs text-slate-500">
@@ -1230,20 +1230,20 @@ export default async function DashboardPage() {
         </div>
         <div className="grid grid-cols-2 gap-2.5 p-4">
           <div className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-100">
-            <div className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">Active users</div>
-            <div className="mt-1 text-[22px] leading-none font-semibold text-slate-900 tabular-nums">
+            <div className="text-[.75rem] font-semibold tracking-wide text-slate-500 uppercase">Active users</div>
+            <div className="mt-1 text-[1.5rem] leading-none font-semibold text-slate-900 tabular-nums">
               {activeUserCount}
             </div>
-            <Link href="/settings" className="mt-2 inline-block text-[11px] font-medium text-teal-700 hover:underline">
+            <Link href="/settings" className="mt-2 inline-block text-[.75rem] font-medium text-teal-700 hover:underline">
               Manage users &amp; roles
             </Link>
           </div>
           <div className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-100">
-            <div className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">Last expiry digest</div>
-            <div className="mt-1 text-[13px] font-semibold text-slate-900">
+            <div className="text-[.75rem] font-semibold tracking-wide text-slate-500 uppercase">Last expiry digest</div>
+            <div className="mt-1 text-[.875rem] font-semibold text-slate-900">
               {lastDigest ? formatDate(lastDigest.ranAt) : "Never run"}
             </div>
-            <div className="mt-1 text-[11px] text-slate-500">
+            <div className="mt-1 text-[.75rem] text-slate-500">
               {lastDigest
                 ? `${lastDigest.matchedCount} item(s) flagged · ${lastDigest.trigger.toLowerCase()}`
                 : "Run it from Settings → Daily expiry digest"}
@@ -1288,7 +1288,7 @@ export default async function DashboardPage() {
           {ROLE_LABELS[roleKey] ?? user.role}
         </Pill>
         <span className="text-xs leading-relaxed text-slate-600">{config.focus}</span>
-        <span className="ml-auto flex items-center gap-1.5 text-[11px] text-slate-400">
+        <span className="ml-auto flex items-center gap-1.5 text-[.75rem] text-slate-400">
           <CalendarRange className="size-3.5" /> Dashboard tailored to your role · {todayLabel}
         </span>
       </div>
@@ -1314,7 +1314,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <p className="mt-4 flex items-center gap-1.5 text-[11px] text-slate-400">
+      <p className="mt-4 flex items-center gap-1.5 text-[.75rem] text-slate-400">
         <Anchor className="size-3.5" /> All roles can view every panel; your role determines what appears first and
         which actions are available. Data as of {formatDateTime(new Date())} (Asia/Manila).
       </p>

@@ -65,6 +65,8 @@ const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
       "Open Certificates and choose Add certificate; attach a real PDF (magic bytes are checked).",
       "Only one active certificate per vessel and document type is allowed — use Renew / Replace to archive the old version.",
       "Expiry colours and the daily digest follow the same thresholds: Critical under 30 days, Expiring Soon up to 90 days.",
+      "Assign a responsible owner so they receive assignment alerts and a daily digest summary of their certificates.",
+      "Priority badges show urgency × importance automatically (from expiry date / severity); override either level manually when needed and filter by quadrant.",
       "Archived versions stay available from the certificate's history with their signed file link.",
     ],
   },
@@ -88,6 +90,7 @@ const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
       "Open Defects & Maintenance → Work orders and choose New work order.",
       "Fill in vessel, asset, severity, description, cost estimate and downtime; estimates at or above the approval threshold are flagged High-value.",
       "Submit the work order for approval, then track it through Reported → Pending Approval → In Progress → Closed.",
+      "Optionally assign an owner and override urgency/importance (Auto / Low / Medium / High); quadrant badges and priority filters appear on the list.",
       "Withdrawn, rejected or closed work orders can be reopened if the defect recurs.",
     ],
   },
@@ -111,6 +114,7 @@ const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
     steps: [
       "Open Audits & NCRs to see the monthly calendar (NCR due dates, drill schedule, certificate expiries and work orders).",
       "Create or edit NCRs with audit type, severity, owner, target closure date and root cause / corrective action.",
+      "NCRs classify urgency × importance automatically; use the priority filter or override urgency/importance on the NCR form.",
       "Attach evidence files (PDF/JPG/PNG/WebP) as corrective actions complete.",
       "Close an NCR with closure notes once evidence is uploaded; reopen it if the finding recurs.",
     ],
@@ -125,6 +129,7 @@ const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
       "Record vessel, drill type, completion date and remarks; the next scheduled date is calculated from the drill interval.",
       "Intervals: Fire and Abandon Ship every 30 days, Enclosed Space every 60 days, others every 90 days.",
       "Upcoming and past scheduled drills appear on the monthly calendar at the top of the Audits page.",
+      "Due, overdue or missing drill cells show a one-click Convert to task button that adds the drill to the Tasks to-do list.",
     ],
   },
   "opex.manage": {
@@ -147,7 +152,7 @@ const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
     steps: [
       "Open Drydock for the month overview (planned light bars vs. actual solid bars), then select a vessel to open its full-year week/day grid; weeks start on Monday and day cells show the day plus weekday letter (e.g. 23 W).",
       "Schedule drydock creates a new job as a Draft pre-drydock plan. Every vessel has a Pre-drydock plan / Actual drydock toggle at the top of its drill-down.",
-      "In the Pre-drydock plan view, add job orders (planned repair work items) in repair order with an estimated cost each. The table is a WBS view: Job, Contractor, Start, End, WorkingDays, Estimated cost and Status. Each job order can carry its own contractor and planned Start/End (blank dates follow the job's window); WorkingDays is auto-counted as Monday–Friday business days (inclusive) and is never stored. Job estimated and actual totals are summed automatically from the job orders.",
+      "In the Pre-drydock plan view, add job orders (planned repair work items) in repair order with an estimated cost each. The table is a WBS view: Job, Contractor, Priority / Owner, Start, End, WorkingDays, Estimated cost and Status. Each job order can carry its own contractor, assigned owner, urgency/importance override and planned Start/End (blank dates follow the job's window); WorkingDays is auto-counted as Monday–Friday business days (inclusive) and is never stored. Job estimated and actual totals are summed automatically from the job orders.",
       "Submit the plan for Drydock Superintendent review. Until it is approved, the Drydock Superintendent, Fleet Manager and System Admin can still edit the job orders and plan details; edits made while the plan is Submitted are flagged with the amber \"rev\" tag for the reviewer. The Drydock Superintendent (Technical Superintendent) or a System Admin approves it or requests a revision with comments; edited items get a subtle amber highlight and a \"rev\" tag, and the header shows \"Revised by …\".",
       "Once approved, the plan is locked (actual progress, actual costs, status and actual dates can still be updated). A Fleet Manager, System Admin or the Drydock Superintendent can choose Revise plan to start a revision, edit the job orders and plan details, and resubmit; the revision only replaces the approved plan after the Drydock Superintendent or System Admin approves it again.",
       "Only a Fleet Manager or System Admin can set a job In Progress (moving the vessel to Drydock status). Completing, cancelling or deleting the last active job returns the vessel to In Service.",
@@ -189,6 +194,7 @@ const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
       "Open Settings → Portal settings to update the company name, High-value threshold and digest recipients.",
       "Set expiry alert marks as comma-separated days (default 90, 60, 30, 7).",
       "Run or review the daily expiry digest under Daily expiry digest; it is locked to one generated digest per portal day.",
+      "The digest creates in-app notifications for assigned/overdue items and emails digest recipients plus each responsible owner (when SMTP is configured in .env; otherwise log-only and Settings shows Email not configured).",
       "Changes take effect immediately everywhere and are recorded in the audit log.",
     ],
   },
@@ -243,11 +249,33 @@ export default async function GuidePage() {
           </div>
         </div>
 
-        <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 md:grid-cols-3">
+        <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 lg:grid-cols-5">
+          <div className="flex items-start gap-2.5">
+            <Check className="mt-0.5 size-4 shrink-0 text-teal-600" />
+            <div>
+              <div className="text-[.875rem] font-medium text-slate-800">Tasks &amp; priority</div>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                Any signed-in user can add to-dos on <strong className="font-medium text-slate-700">Tasks</strong> (2×2 urgency ×
+                importance matrix). Edit/delete is limited to the creator, assignee or System Admin. Priority badges and quadrant
+                filters also appear on certificates, work orders, NCRs and drydock job orders.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2.5">
+            <KeyRound className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <div>
+              <div className="text-[.875rem] font-medium text-slate-800">Notifications</div>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                The bell shows unread count and opens <strong className="font-medium text-slate-700">/notifications</strong>. You
+                get an alert when assigned or reassigned, and the daily digest adds itemized alerts with links to each record.
+                Mark items read individually or all at once.
+              </p>
+            </div>
+          </div>
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
             <div>
-              <div className="text-[13px] font-medium text-slate-800">Viewing</div>
+              <div className="text-[.875rem] font-medium text-slate-800">Viewing</div>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                 Dashboards, registers, exports and private files are readable by every signed-in role. File downloads
                 are checked against the permission for that module.
@@ -257,7 +285,7 @@ export default async function GuidePage() {
           <div className="flex items-start gap-2.5">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-teal-600" />
             <div>
-              <div className="text-[13px] font-medium text-slate-800">Making changes</div>
+              <div className="text-[.875rem] font-medium text-slate-800">Making changes</div>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                 Buttons for creating, editing, approving or deleting appear only when your role holds that module
                 permission — and the same check is enforced on the server.
@@ -267,11 +295,21 @@ export default async function GuidePage() {
           <div className="flex items-start gap-2.5">
             <UserCog className="mt-0.5 size-4 shrink-0 text-slate-500" />
             <div>
-              <div className="text-[13px] font-medium text-slate-800">Changing your role</div>
+              <div className="text-[.875rem] font-medium text-slate-800">Changing your role</div>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                 {approver
                   ? "Executives and System Admins review role-change requests in Settings. Ask a System Admin to update your own role."
                   : "Open Settings → My profile to request a role change. An Executive or System Admin approves or rejects it in Settings."}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2.5">
+            <Settings className="mt-0.5 size-4 shrink-0 text-slate-500" />
+            <div>
+              <div className="text-[.875rem] font-medium text-slate-800">Reading size</div>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                The portal uses larger, rem-based text so it stays readable. Choose Small / Normal / Large under Settings → My
+                profile to scale the whole interface.
               </p>
             </div>
           </div>
@@ -312,8 +350,8 @@ export default async function GuidePage() {
                         <Icon className="size-[18px]" />
                       </span>
                       <div>
-                        <h3 className="text-[14px] font-semibold text-slate-900">{info.module}</h3>
-                        <p className="mt-0.5 text-[11.5px] font-medium text-teal-700">{label}</p>
+                        <h3 className="text-[1rem] font-semibold text-slate-900">{info.module}</h3>
+                        <p className="mt-0.5 text-[.7813rem] font-medium text-teal-700">{label}</p>
                       </div>
                     </div>
                     <Link
@@ -323,10 +361,10 @@ export default async function GuidePage() {
                       Open <ArrowRight className="size-3.5" />
                     </Link>
                   </div>
-                  <p className="mt-3 text-[12.5px] leading-relaxed text-slate-600">{info.summary}</p>
+                  <p className="mt-3 text-[.8438rem] leading-relaxed text-slate-600">{info.summary}</p>
                   <ul className="mt-3 space-y-1.5">
                     {info.steps.map((step) => (
-                      <li key={step} className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-600">
+                      <li key={step} className="flex items-start gap-2 text-[.8125rem] leading-relaxed text-slate-600">
                         <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-slate-300" />
                         <span>{step}</span>
                       </li>
@@ -361,7 +399,7 @@ export default async function GuidePage() {
                 >
                   <span>
                     <span className="font-medium text-slate-800">{info.module}</span>
-                    <span className="mt-0.5 block text-[11px] text-slate-500">{perm.label}</span>
+                    <span className="mt-0.5 block text-[.75rem] text-slate-500">{perm.label}</span>
                   </span>
                   <ArrowRight className="size-3.5 shrink-0 text-slate-400" />
                 </Link>
@@ -383,7 +421,7 @@ export default async function GuidePage() {
         <div className="overflow-x-auto p-4">
           <table className="w-full min-w-[560px] text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-left text-[11px] font-semibold text-slate-500 uppercase">
+              <tr className="border-b border-slate-200 text-left text-[.75rem] font-semibold text-slate-500 uppercase">
                 <th className="py-2.5 pr-3">Permission</th>
                 <th className="px-1.5 py-2.5 text-center">{roleLabel}</th>
                 <th className="py-2.5 pl-3">Where it applies</th>
@@ -395,7 +433,7 @@ export default async function GuidePage() {
                 const info = PERMISSION_GUIDE[perm.key];
                 return (
                   <tr key={perm.key}>
-                    <td className="py-2.5 pr-3 text-[12.5px] text-slate-700">{perm.label}</td>
+                    <td className="py-2.5 pr-3 text-[.8438rem] text-slate-700">{perm.label}</td>
                     <td className="px-1.5 py-2.5 text-center">
                       {allowed ? (
                         <Check className="mx-auto size-4 text-teal-600" aria-label="Allowed" />
@@ -433,10 +471,10 @@ export default async function GuidePage() {
             >
               <div className="flex items-center gap-2">
                 <Pill tone={ROLE_TONES[role]}>{ROLE_LABELS[role]}</Pill>
-                {role === roleKey ? <span className="text-[10.5px] font-medium text-teal-700">Your role</span> : null}
+                {role === roleKey ? <span className="text-[.7188rem] font-medium text-teal-700">Your role</span> : null}
               </div>
-              <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-600">{ROLE_DESCRIPTIONS[role]}</p>
-              <p className="mt-1.5 text-[11px] text-slate-500">
+              <p className="mt-1.5 text-[.7813rem] leading-relaxed text-slate-600">{ROLE_DESCRIPTIONS[role]}</p>
+              <p className="mt-1.5 text-[.75rem] text-slate-500">
                 {permissionsForRole(role).length} of {PERMISSIONS.length} management permissions
               </p>
             </div>
@@ -444,7 +482,7 @@ export default async function GuidePage() {
         </div>
       </section>
 
-      <p className="mt-4 text-[11px] text-slate-400">
+      <p className="mt-4 text-[.75rem] text-slate-400">
         Guide generated from rbac.ts for {roleLabel} · profile and role-change requests live under{" "}
         <Link href="/settings" className="text-teal-700 hover:underline">
           Settings

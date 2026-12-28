@@ -19,12 +19,12 @@ export function Field({
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <label htmlFor={htmlFor} className="block text-[12.5px] font-medium text-slate-700">
+      <label htmlFor={htmlFor} className="block text-[.8438rem] font-medium text-slate-700">
         {label}
         {required ? <span className="ml-0.5 text-red-500">*</span> : null}
       </label>
       {children}
-      {hint ? <p className="text-[11.5px] leading-relaxed text-muted-foreground">{hint}</p> : null}
+      {hint ? <p className="text-[.7813rem] leading-relaxed text-muted-foreground">{hint}</p> : null}
     </div>
   );
 }

@@ -165,7 +165,7 @@ export function OpexCharts({
                 iconSize={8}
                 wrapperStyle={{ fontSize: 11, paddingTop: 6 }}
                 formatter={(value: string) => (
-                  <span className="text-[11px] text-slate-600">
+                  <span className="text-[.75rem] text-slate-600">
                     {OPEX_CATEGORY_LABELS[value as OpexCategoryKey] ?? value}
                   </span>
                 )}

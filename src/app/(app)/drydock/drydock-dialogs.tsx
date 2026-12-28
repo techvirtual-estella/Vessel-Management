@@ -24,6 +24,11 @@ import {
   submitDrydockPlanAction,
 } from "@/actions/drydock";
 import { Field } from "@/components/shared/field";
+import {
+  PriorityOverrideFields,
+  UserSelectField,
+  type UserOptionLike,
+} from "@/components/shared/priority";
 import { SelectNative } from "@/components/shared/select-native";
 import { useAction } from "@/components/shared/use-action";
 import {
@@ -52,6 +57,7 @@ import {
   DRYDOCK_STATUS_LABELS,
   JOB_ORDER_STATUSES,
   JOB_ORDER_STATUS_LABELS,
+  type PriorityLevelKey,
 } from "@/lib/constants";
 import { businessDaysBetween, formatDate, todayIso } from "@/lib/dates";
 import { formatPeso } from "@/lib/format";
@@ -95,6 +101,11 @@ export type JobOrderRow = {
   percentDone: number;
   notes: string;
   revised: boolean;
+  assignedToId: string;
+  assignedToName: string | null;
+  urgencyOverride: string;
+  importanceOverride: string;
+  suggested: { urgency: PriorityLevelKey; importance: PriorityLevelKey };
 };
 
 export type JobOrderMode = "plan" | "actual";
@@ -219,7 +230,7 @@ function DrydockFormFields({
           maxLength={1000}
         />
       </Field>
-      <p className="text-[11.5px] leading-relaxed text-slate-500 sm:col-span-2">
+      <p className="text-[.7813rem] leading-relaxed text-slate-500 sm:col-span-2">
         Estimated and actual costs are entered per job order below the chart; job totals are summed automatically and a
         positive actual total posts to OPEX as a Drydock entry.
       </p>
@@ -622,11 +633,13 @@ export function PlanWorkflowActions({
  */
 function JobOrderPlanFields({
   order,
+  users,
   defaultSequence,
   jobPlannedStart,
   jobPlannedEnd,
 }: {
   order?: JobOrderRow;
+  users: UserOptionLike[];
   defaultSequence: number;
   jobPlannedStart: string;
   jobPlannedEnd: string;
@@ -726,16 +739,16 @@ function JobOrderPlanFields({
       </Field>
       <div className="sm:col-span-2 space-y-1.5">
         {reversed ? (
-          <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">
+          <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[.75rem] text-rose-700">
             End date cannot be before the start date.
           </p>
         ) : outside ? (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[.75rem] leading-relaxed text-amber-800">
             Outside the drydock job window{windowLabel ? ` (${windowLabel})` : ""}. The order will still be saved, but
             it may not fit the job&apos;s schedule.
           </p>
         ) : null}
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[.75rem] text-slate-500">
           Working days (Mon–Fri, inclusive):{" "}
           <span className="font-medium text-slate-700 tabular-nums">{workingDays !== null ? workingDays : "—"}</span>
           {!start || !end ? " · blank dates follow the job window" : ""}
@@ -761,6 +774,24 @@ function JobOrderPlanFields({
           maxLength={1000}
         />
       </Field>
+      <UserSelectField
+        label="Assigned owner (optional)"
+        name="assignedToId"
+        id="jo-assignee"
+        users={users}
+        defaultValue={order?.assignedToId ?? ""}
+        hint="The assignee gets an in-app notification and a daily digest summary for their job orders."
+        className="sm:col-span-2"
+      />
+      <div className="sm:col-span-2">
+        <PriorityOverrideFields
+          urgencyOverride={order?.urgencyOverride ?? ""}
+          importanceOverride={order?.importanceOverride ?? ""}
+          suggested={order?.suggested}
+          idPrefix="jo-priority"
+          hint="Leave Auto to classify from the job order end date and estimated cost. Choosing a level stores a manual override."
+        />
+      </div>
     </div>
   );
 }
@@ -775,6 +806,7 @@ export function JobOrderDialogButton({
   jobNumber,
   mode,
   order,
+  users,
   defaultSequence = 1,
   jobPlannedStart = "",
   jobPlannedEnd = "",
@@ -786,6 +818,7 @@ export function JobOrderDialogButton({
   jobNumber: string;
   mode: JobOrderMode;
   order?: JobOrderRow;
+  users: UserOptionLike[];
   defaultSequence?: number;
   jobPlannedStart?: string;
   jobPlannedEnd?: string;
@@ -833,6 +866,7 @@ export function JobOrderDialogButton({
             {mode === "plan" ? (
               <JobOrderPlanFields
                 order={order}
+                users={users}
                 defaultSequence={defaultSequence}
                 jobPlannedStart={jobPlannedStart}
                 jobPlannedEnd={jobPlannedEnd}
@@ -924,6 +958,7 @@ export function JobOrderRowActions({
   jobId,
   jobNumber,
   mode,
+  users,
   jobPlannedStart = "",
   jobPlannedEnd = "",
   lockStructure = false,
@@ -934,6 +969,7 @@ export function JobOrderRowActions({
   jobId: string;
   jobNumber: string;
   mode: JobOrderMode;
+  users: UserOptionLike[];
   jobPlannedStart?: string;
   jobPlannedEnd?: string;
   /** When true (approved plan), only the actuals dialog is offered — reorder/delete need a revision. */
@@ -988,6 +1024,7 @@ export function JobOrderRowActions({
         jobNumber={jobNumber}
         mode={mode}
         order={order}
+        users={users}
         jobPlannedStart={jobPlannedStart}
         jobPlannedEnd={jobPlannedEnd}
         variant="outline"

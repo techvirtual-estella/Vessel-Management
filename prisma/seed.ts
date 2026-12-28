@@ -239,6 +239,7 @@ async function main() {
     archivedAt?: Date | null;
     notes?: string;
     withFile?: boolean;
+    responsibleUserId?: string | null;
   }) {
     let fileId: string | null = null;
     if (input.withFile !== false) {
@@ -274,6 +275,7 @@ async function main() {
         replacesId: input.replacesId ?? null,
         archivedAt: input.archivedAt ?? null,
         archivedById: input.archivedAt ? documentController.id : null,
+        responsibleUserId: input.responsibleUserId ?? null,
       },
       select: { id: true },
     });
@@ -312,6 +314,7 @@ async function main() {
     issueOffset: -300,
     expiryOffset: 22,
     notes: "Annual survey window closing — schedule MARINA inspection.",
+    responsibleUserId: compliance.id,
   });
   await addCertificate({
     docType: "Load Line Certificate",
@@ -332,6 +335,7 @@ async function main() {
     issueOffset: -377,
     expiryOffset: -12,
     notes: "Expired — renewal application with MARINA. Placeholder record.",
+    responsibleUserId: superintendent.id,
   });
   await addCertificate({
     docType: "Ship Sanitation Control Certificate",
@@ -376,6 +380,7 @@ async function main() {
       status: "CLOSED",
       costEstimate: new Prisma.Decimal("38500"),
       actualCost: new Prisma.Decimal("41200"),
+      assignedToId: superintendent.id,
       downtimeHours: new Prisma.Decimal("6"),
       reportedById: superintendent.id,
       submittedAt: dateAt(-38),
@@ -399,6 +404,7 @@ async function main() {
         "Stern hydraulic ramp lowers slowly and the starboard hydraulic cylinder shows an oil seal leak at the rod end.",
       status: "IN_PROGRESS",
       costEstimate: new Prisma.Decimal("85000"),
+      assignedToId: superintendent.id,
       downtimeHours: new Prisma.Decimal("8"),
       reportedById: superintendent.id,
       submittedAt: dateAt(-8),
@@ -420,6 +426,7 @@ async function main() {
         "Main Engine No. 2 — suspected cylinder head gasket failure. Coolant contamination detected in lube oil; engine derated and taken offline.",
       status: "PENDING_APPROVAL",
       costEstimate: new Prisma.Decimal("245000"),
+      assignedToId: fleetManager.id,
       downtimeHours: new Prisma.Decimal("48"),
       reportedById: superintendent.id,
       submittedAt: dateAt(-2),
@@ -715,6 +722,7 @@ async function main() {
       end?: Date;
       daysSpent?: number | null;
       percentDone?: number;
+      assignedToId?: string | null;
     }[];
   }[] = [
     {
@@ -822,6 +830,7 @@ async function main() {
           end: dateAt(2),
           daysSpent: 5,
           percentDone: 65,
+          assignedToId: superintendent.id,
         },
         {
           name: "Ramp door seal renewal",
@@ -844,6 +853,7 @@ async function main() {
           end: dateAt(11),
           daysSpent: null,
           percentDone: 0,
+          assignedToId: fleetManager.id,
         },
         {
           name: "Auxiliary generator servicing",
@@ -972,6 +982,7 @@ async function main() {
             daysSpent: o.daysSpent ?? null,
             percentDone: o.percentDone ?? 0,
             notes: o.notes ?? null,
+            assignedToId: o.assignedToId ?? null,
           })),
         },
       },
@@ -1035,6 +1046,40 @@ async function main() {
       },
     });
   }
+
+  // -------------------------------------------------------------------------
+  // Sample to-do tasks (urgency × importance to-do list demo)
+  // -------------------------------------------------------------------------
+  await prisma.task.createMany({
+    data: [
+      {
+        title: "Follow up MARINA annual survey slot for Passenger Ship Safety Certificate",
+        description: "Confirm the surveyor schedule before the 22-day expiry window closes.",
+        vesselId: vessel.id,
+        createdById: fleetManager.id,
+        assigneeId: compliance.id,
+        dueDate: dateAt(5),
+        status: "OPEN",
+      },
+      {
+        title: "Order hydraulic seal kit for stern ramp cylinder",
+        description: "Coordinate delivery with Keppel Batangas Shipyard for the in-progress drydock.",
+        vesselId: vessel.id,
+        createdById: superintendent.id,
+        assigneeId: superintendent.id,
+        dueDate: dateAt(2),
+        status: "IN_PROGRESS",
+      },
+      {
+        title: "Review monthly OPEX variance report",
+        description: "Check fuel and repair line items against budget.",
+        createdById: admin.id,
+        assigneeId: fleetManager.id,
+        dueDate: dateAt(18),
+        status: "OPEN",
+      },
+    ],
+  });
 
   // -------------------------------------------------------------------------
   // Initial audit entries so the activity feed isn't empty

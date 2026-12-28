@@ -144,6 +144,26 @@ enum BunkerGrade {
   OTHER
 }
 
+// Urgency / importance classification (Eisenhower matrix). Null override = auto-suggest.
+enum PriorityLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+}
+
+enum NotificationKind {
+  ASSIGNMENT
+  DIGEST
+  TASK
+  SYSTEM
+}
+
 // ---------------------------------------------------------------------------
 // Users
 // ---------------------------------------------------------------------------
@@ -179,6 +199,12 @@ model User {
   roleChangeRequests   RoleChangeRequest[] @relation("RoleChangeRequestUser")
   submittedRoleChanges RoleChangeRequest[] @relation("RoleChangeRequestedBy")
   approvedRoleChanges  RoleChangeRequest[] @relation("RoleChangeApprovedBy")
+  responsibleCerts     Certificate[]     @relation("CertificateResponsible")
+  assignedWorkOrders   DefectWorkOrder[] @relation("WoAssignedTo")
+  assignedJobOrders    JobOrder[]        @relation("JobOrderAssignee")
+  tasksAssigned        Task[]            @relation("TaskAssignee")
+  tasksCreated         Task[]            @relation("TaskCreatedBy")
+  notifications        Notification[]
 }
 
 // ---------------------------------------------------------------------------
@@ -232,6 +258,7 @@ model Vessel {
   opexLogs      FuelOpexLog[]
   drydockJobs   DrydockJob[]
   bunkerEntries BunkerEntry[]
+  tasks         Task[]
 }
 
 // ---------------------------------------------------------------------------
@@ -274,6 +301,10 @@ model Certificate {
   notes        String?
   archivedAt   DateTime?
   archivedById String?
+  responsibleUserId  String?
+  responsibleUser    User?    @relation("CertificateResponsible", fields: [responsibleUserId], references: [id], onDelete: SetNull)
+  urgencyOverride    PriorityLevel?
+  importanceOverride PriorityLevel?
   replacesId   String?              @unique
   replaces     Certificate?         @relation("CertVersions", fields: [replacesId], references: [id], onDelete: SetNull)
   replacedBy   Certificate?         @relation("CertVersions")
@@ -285,6 +316,7 @@ model Certificate {
   @@index([expiryDate])
   @@index([docType])
   @@index([fileId])
+  @@index([responsibleUserId])
 }
 
 // ---------------------------------------------------------------------------
@@ -329,6 +361,10 @@ model DefectWorkOrder {
   downtimeHours   Decimal         @default(0) @db.Decimal(8, 1)
   reportedById    String?
   reportedBy      User?           @relation("WoReportedBy", fields: [reportedById], references: [id], onDelete: SetNull)
+  assignedToId      String?
+  assignedTo        User?    @relation("WoAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  urgencyOverride   PriorityLevel?
+  importanceOverride PriorityLevel?
   submittedAt     DateTime?
   approvedById    String?
   approvedBy      User?           @relation("WoApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
@@ -345,6 +381,7 @@ model DefectWorkOrder {
   @@index([equipmentId])
   @@index([reportedById])
   @@index([approvedById])
+  @@index([assignedToId])
 }
 
 // ---------------------------------------------------------------------------
@@ -361,6 +398,8 @@ model AuditNcr {
   severity         Severity  @default(MEDIUM)
   assignedToId     String?
   assignedTo       User?     @relation("NcrAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  urgencyOverride   PriorityLevel?
+  importanceOverride PriorityLevel?
   dueDate          DateTime  @db.Date
   status           NcrStatus @default(OPEN)
   rootCause        String?
@@ -505,6 +544,10 @@ model JobOrder {
   name          String
   description   String?
   contractor    String?
+  assignedToId  String?
+  assignedTo    User?          @relation("JobOrderAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  urgencyOverride    PriorityLevel?
+  importanceOverride PriorityLevel?
   // Planned Start/End for the work item; blank means inherit the drydock job window.
   startDate     DateTime?      @db.Date
   endDate       DateTime?      @db.Date
@@ -520,6 +563,7 @@ model JobOrder {
   updatedAt     DateTime       @updatedAt
 
   @@index([jobId, sequence])
+  @@index([assignedToId])
 }
 
 // ---------------------------------------------------------------------------
@@ -581,10 +625,67 @@ model Setting {
 }
 
 model DigestRun {
-  id           String   @id @default(cuid())
-  runDate      DateTime @unique @default(dbgenerated("CURRENT_DATE")) @db.Date
-  ranAt        DateTime @default(now())
-  trigger      String
-  matchedCount Int
-  body         String
+  id            String   @id @default(cuid())
+  runDate       DateTime @unique @default(dbgenerated("CURRENT_DATE")) @db.Date
+  ranAt         DateTime @default(now())
+  trigger       String
+  matchedCount  Int
+  body          String
+  emailStatus   String   @default("SKIPPED")
+  emailError    String?
+  notifiedCount Int      @default(0)
+}
+
+// ---------------------------------------------------------------------------
+// Standalone to-do tasks (Eisenhower matrix)
+// ---------------------------------------------------------------------------
+
+model Task {
+  id                 String        @id @default(cuid())
+  title              String
+  description        String?
+  vesselId           String?
+  vessel             Vessel?       @relation(fields: [vesselId], references: [id], onDelete: SetNull)
+  createdById        String
+  createdBy          User          @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  assigneeId         String?
+  assignee           User?         @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  dueDate            DateTime?     @db.Date
+  status             TaskStatus    @default(OPEN)
+  urgencyOverride    PriorityLevel?
+  importanceOverride PriorityLevel?
+  sourceType         String?
+  sourceRef          String?
+  completedAt        DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@unique([sourceType, sourceRef])
+  @@index([assigneeId, status])
+  @@index([status])
+  @@index([vesselId])
+  @@index([createdById])
+}
+
+// ---------------------------------------------------------------------------
+// In-app notifications (bell inbox)
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id         String           @id @default(cuid())
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       NotificationKind @default(ASSIGNMENT)
+  title      String
+  body       String?
+  href       String?
+  entityType String?
+  entityId   String?
+  dedupeKey  String?
+  readAt     DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt])
+  @@index([createdAt])
 }

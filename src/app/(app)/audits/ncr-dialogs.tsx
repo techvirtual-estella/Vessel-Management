@@ -29,6 +29,11 @@ import {
   type Tone,
 } from "@/components/shared/badges";
 import { Field } from "@/components/shared/field";
+import {
+  PriorityBadges,
+  PriorityOverrideFields,
+  type UserOptionLike,
+} from "@/components/shared/priority";
 import { SelectNative } from "@/components/shared/select-native";
 import { useAction } from "@/components/shared/use-action";
 import {
@@ -52,11 +57,17 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { AUDIT_TYPES, AUDIT_TYPE_LABELS, SEVERITIES, SEVERITY_LABELS } from "@/lib/constants";
+import {
+  AUDIT_TYPES,
+  AUDIT_TYPE_LABELS,
+  SEVERITIES,
+  SEVERITY_LABELS,
+  type PriorityLevelKey,
+} from "@/lib/constants";
 import { addDaysIso, daysUntil, formatDate, todayIso } from "@/lib/dates";
 
 export type VesselOption = { id: string; name: string };
-export type UserOption = { id: string; name: string; role: string };
+export type UserOption = UserOptionLike & { role: string };
 
 export type NcrEvidenceItem = {
   id: string;
@@ -85,6 +96,11 @@ export type NcrRow = {
   closedAtLabel: string;
   closedByName: string;
   createdLabel: string;
+  urgencyOverride: string;
+  importanceOverride: string;
+  suggested: { urgency: PriorityLevelKey; importance: PriorityLevelKey };
+  urgency: PriorityLevelKey;
+  importance: PriorityLevelKey;
   evidence: NcrEvidenceItem[];
 };
 
@@ -123,7 +139,7 @@ function DuePill({ status, dueDate }: { status: string; dueDate: string }) {
   }
   return (
     <span
-      className={`inline-flex h-5 shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ring-1 ring-inset ${DUE_BADGE_TONES[tone]}`}
+      className={`inline-flex h-5 shrink-0 items-center rounded-full px-2 py-0.5 text-[.75rem] font-medium whitespace-nowrap ring-1 ring-inset ${DUE_BADGE_TONES[tone]}`}
     >
       {label}
     </span>
@@ -229,6 +245,15 @@ function NcrFormFields({
           placeholder="e.g. Re-brief safety officer; add drill log verification to monthly internal audit checklist."
         />
       </Field>
+      <div className="sm:col-span-2">
+        <PriorityOverrideFields
+          urgencyOverride={defaults?.urgencyOverride ?? ""}
+          importanceOverride={defaults?.importanceOverride ?? ""}
+          suggested={defaults?.suggested}
+          idPrefix="ncr-priority"
+          hint="Leave Auto to classify from the target closure date and severity. Choosing a level stores a manual override."
+        />
+      </div>
     </div>
   );
 }
@@ -298,11 +323,13 @@ export function NcrCard({
   vessels,
   users,
   canManage,
+  focused = false,
 }: {
   ncr: NcrRow;
   vessels: VesselOption[];
   users: UserOption[];
   canManage: boolean;
+  focused?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -368,20 +395,27 @@ export function NcrCard({
 
   return (
     <article
+      id={`ncr-${ncr.id}`}
       className={`rounded-xl border bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${
-        isClosed ? "border-slate-200/80" : isOpen || isInProgress ? "border-slate-200" : "border-slate-200/80"
-      }`}
+        focused ? "border-teal-300 ring-2 ring-teal-200" : ""
+      } ${isClosed ? "border-slate-200/80" : isOpen || isInProgress ? "border-slate-200" : "border-slate-200/80"}`}
     >
       <div className="p-4 sm:p-5">
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 basis-64">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-mono text-[13px] font-semibold text-slate-900">{ncr.ncrNumber}</span>
+              <span className="font-mono text-[.875rem] font-semibold text-slate-900">{ncr.ncrNumber}</span>
               <AuditTypeBadge auditType={ncr.auditType} />
               <SeverityBadge severity={ncr.severity} />
               <NcrStatusBadge status={ncr.status} />
               <DuePill status={ncr.status} dueDate={ncr.dueDate} />
+              <PriorityBadges
+                urgency={ncr.urgency}
+                importance={ncr.importance}
+                urgencyOverridden={Boolean(ncr.urgencyOverride)}
+                importanceOverridden={Boolean(ncr.importanceOverride)}
+              />
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
               <Link
@@ -458,8 +492,8 @@ export function NcrCard({
 
         {/* Finding */}
         <div className="mt-3.5">
-          <div className="text-[10.5px] font-semibold tracking-[0.08em] text-slate-400 uppercase">Finding</div>
-          <p className="mt-1 text-[13px] leading-relaxed whitespace-pre-line text-slate-800">{ncr.finding}</p>
+          <div className="text-[.7188rem] font-semibold tracking-[0.08em] text-slate-400 uppercase">Finding</div>
+          <p className="mt-1 text-[.875rem] leading-relaxed whitespace-pre-line text-slate-800">{ncr.finding}</p>
         </div>
 
         {/* CAPA */}
@@ -467,16 +501,16 @@ export function NcrCard({
           <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
             {ncr.rootCause ? (
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                <div className="text-[10.5px] font-semibold tracking-[0.08em] text-slate-400 uppercase">Root cause</div>
-                <p className="mt-1 text-[12.5px] leading-relaxed whitespace-pre-line text-slate-700">{ncr.rootCause}</p>
+                <div className="text-[.7188rem] font-semibold tracking-[0.08em] text-slate-400 uppercase">Root cause</div>
+                <p className="mt-1 text-[.8438rem] leading-relaxed whitespace-pre-line text-slate-700">{ncr.rootCause}</p>
               </div>
             ) : null}
             {ncr.correctiveAction ? (
               <div className="rounded-lg border border-teal-200/70 bg-teal-50/40 px-3 py-2.5">
-                <div className="text-[10.5px] font-semibold tracking-[0.08em] text-teal-700/70 uppercase">
+                <div className="text-[.7188rem] font-semibold tracking-[0.08em] text-teal-700/70 uppercase">
                   Corrective / preventive action
                 </div>
-                <p className="mt-1 text-[12.5px] leading-relaxed whitespace-pre-line text-slate-700">
+                <p className="mt-1 text-[.8438rem] leading-relaxed whitespace-pre-line text-slate-700">
                   {ncr.correctiveAction}
                 </p>
               </div>
@@ -507,7 +541,7 @@ export function NcrCard({
         {isClosed ? (
           <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" />
-            <div className="min-w-0 text-[12.5px] leading-relaxed text-emerald-900">
+            <div className="min-w-0 text-[.8438rem] leading-relaxed text-emerald-900">
               <span className="font-semibold">
                 Closed {ncr.closedAtLabel}
                 {ncr.closedByName ? ` by ${ncr.closedByName}` : ""}
@@ -522,7 +556,7 @@ export function NcrCard({
         {/* Evidence */}
         <div className="mt-4 border-t border-slate-100 pt-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-slate-500 uppercase">
+            <div className="flex items-center gap-1.5 text-[.7813rem] font-semibold tracking-wide text-slate-500 uppercase">
               <Paperclip className="size-3.5" /> Evidence ({ncr.evidence.length})
             </div>
             {canManage && !uploading ? (
@@ -558,10 +592,10 @@ export function NcrCard({
                       {isImage ? <FileImage className="size-4" /> : <FileText className="size-4" />}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[12.5px] font-medium text-slate-800" title={ev.caption || ev.fileName}>
+                      <div className="truncate text-[.8438rem] font-medium text-slate-800" title={ev.caption || ev.fileName}>
                         {ev.caption || ev.fileName}
                       </div>
-                      <div className="truncate text-[11px] text-slate-500">
+                      <div className="truncate text-[.75rem] text-slate-500">
                         {ev.caption ? `${ev.fileName} · ` : ""}
                         {ev.uploadedLabel}
                       </div>
@@ -599,7 +633,7 @@ export function NcrCard({
             >
               <div className="grid gap-2.5 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label htmlFor={fileInputId} className="block text-[12px] font-medium text-slate-700">
+                  <label htmlFor={fileInputId} className="block text-[.8125rem] font-medium text-slate-700">
                     File (PDF, JPG, PNG or WebP — max 10 MB) <span className="text-red-500">*</span>
                   </label>
                   <Input
@@ -612,7 +646,7 @@ export function NcrCard({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor={captionInputId} className="block text-[12px] font-medium text-slate-700">
+                  <label htmlFor={captionInputId} className="block text-[.8125rem] font-medium text-slate-700">
                     Caption <span className="font-normal text-slate-400">(optional)</span>
                   </label>
                   <Input
@@ -690,7 +724,7 @@ export function NcrCard({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
-            <label htmlFor={`closure-notes-${ncr.id}`} className="block text-[12.5px] font-medium text-slate-700">
+            <label htmlFor={`closure-notes-${ncr.id}`} className="block text-[.8438rem] font-medium text-slate-700">
               Closure notes — corrective action taken &amp; verification <span className="text-red-500">*</span>
             </label>
             <Textarea
@@ -701,7 +735,7 @@ export function NcrCard({
               placeholder="e.g. Drill logs re-signed by master; safety officer briefed; verified during internal audit on 12 Dec."
               autoFocus
             />
-            <p className="text-[11.5px] text-muted-foreground">
+            <p className="text-[.7813rem] text-muted-foreground">
               The NCR is time-stamped with your name. Attach supporting evidence before closing if available.
             </p>
           </div>

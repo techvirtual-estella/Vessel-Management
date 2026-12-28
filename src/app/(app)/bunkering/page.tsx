@@ -176,8 +176,8 @@ export default async function BunkeringPage({
   };
 
   const kpiCard = "rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
-  const kpiLabel = "text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase";
-  const kpiValue = "mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums";
+  const kpiLabel = "text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase";
+  const kpiValue = "mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums";
   const kpiSub = "mt-2 text-xs leading-relaxed text-slate-500";
 
   return (
@@ -224,7 +224,7 @@ export default async function BunkeringPage({
           </SelectNative>
           <button
             type="submit"
-            className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#14315c]"
+            className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[.875rem] font-medium text-white transition-colors hover:bg-[#14315c]"
           >
             Apply
           </button>
@@ -367,7 +367,7 @@ export default async function BunkeringPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1180px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                   <th className="px-5 py-3">Date</th>
                   <th className="px-4 py-3">Vessel / port</th>
                   <th className="px-4 py-3">Grade</th>
@@ -389,7 +389,7 @@ export default async function BunkeringPage({
                     <td className="px-4 py-3.5">
                       <Link
                         href={`/vessels/${row.vesselId}`}
-                        className="text-[13px] font-medium whitespace-nowrap text-slate-700 hover:text-teal-700 hover:underline"
+                        className="text-[.875rem] font-medium whitespace-nowrap text-slate-700 hover:text-teal-700 hover:underline"
                       >
                         {row.vesselName}
                       </Link>
@@ -398,21 +398,21 @@ export default async function BunkeringPage({
                     <td className="px-4 py-3.5">
                       <BunkerGradeBadge grade={row.grade} />
                     </td>
-                    <td className="px-4 py-3.5 text-right text-[13px] font-medium whitespace-nowrap text-slate-700 tabular-nums">
+                    <td className="px-4 py-3.5 text-right text-[.875rem] font-medium whitespace-nowrap text-slate-700 tabular-nums">
                       {formatNumber(row.quantityMt, row.quantityMt % 1 === 0 ? 0 : 2)} MT
                     </td>
                     <td className="px-4 py-3.5 text-right text-xs whitespace-nowrap text-slate-600 tabular-nums">
                       {formatPeso(row.pricePerMt)}
                     </td>
-                    <td className="px-4 py-3.5 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                    <td className="px-4 py-3.5 text-right text-[.875rem] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                       {formatPeso(row.totalCost)}
                     </td>
                     <td className="px-4 py-3.5 text-xs text-slate-600">
                       {row.supplier ? <div className="font-medium text-slate-700">{row.supplier}</div> : null}
-                      {row.reference ? <div className="mt-0.5 font-mono text-[11px] text-slate-500">{row.reference}</div> : null}
+                      {row.reference ? <div className="mt-0.5 font-mono text-[.75rem] text-slate-500">{row.reference}</div> : null}
                       {!row.supplier && !row.reference ? <span className="text-slate-300">—</span> : null}
                     </td>
-                    <td className="max-w-[220px] px-4 py-3.5 text-[12.5px] leading-relaxed text-slate-600">
+                    <td className="max-w-[220px] px-4 py-3.5 text-[.8438rem] leading-relaxed text-slate-600">
                       {row.remarks ? (
                         <span title={row.remarks}>{row.remarks}</span>
                       ) : (
@@ -445,10 +445,10 @@ export default async function BunkeringPage({
                   <td className="px-4 py-3 text-right text-xs font-semibold whitespace-nowrap text-slate-700 tabular-nums">
                     {blendedPerMt !== null ? `${formatPeso(blendedPerMt)}` : "—"}
                   </td>
-                  <td className="px-4 py-3 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                  <td className="px-4 py-3 text-right text-[.875rem] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                     {formatPeso(totalSpend)}
                   </td>
-                  <td colSpan={4} className="px-5 py-3 text-right text-[11px] text-slate-400">
+                  <td colSpan={4} className="px-5 py-3 text-right text-[.75rem] text-slate-400">
                     Blended price across the period
                   </td>
                 </tr>
@@ -465,12 +465,12 @@ export default async function BunkeringPage({
         </p>
       ) : null}
 
-      <p className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
+      <p className="mt-3 flex items-center gap-1.5 text-[.75rem] text-slate-400">
         <ReceiptText className="size-3.5" /> Each bunker entry owns one linked OPEX FUEL entry: OPEX liters are estimated
         from the grade density (e.g. VLSFO {BUNKER_GRADE_META.VLSFO.litersPerMt} L/MT). Manage the link from the bunker
         entry — OPEX &amp; Fuel shows it as read-only. Data as of {formatDateTime(new Date())} (Asia/Manila).
       </p>
-      <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-400">
+      <p className="mt-1.5 flex items-center gap-1.5 text-[.75rem] text-slate-400">
         <Scale className="size-3.5" /> <Ship className="size-3.5" /> All amounts in Philippine pesos (₱); quantities in
         metric tons (MT).
       </p>

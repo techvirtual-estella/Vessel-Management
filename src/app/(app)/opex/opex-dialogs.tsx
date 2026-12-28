@@ -210,7 +210,7 @@ export function OpexRowActions({
       <div className="flex justify-end">
         <Link
           href={isBunker ? "/bunkering" : "/drydock"}
-          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium whitespace-nowrap text-teal-700 transition-colors hover:bg-white hover:underline"
+          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[.75rem] font-medium whitespace-nowrap text-teal-700 transition-colors hover:bg-white hover:underline"
           title={
             isBunker
               ? "Auto-posted from Bunkering Logs — edit or delete the bunker record there"
@@ -485,7 +485,7 @@ export function OpexImportButton({ vessels }: { vessels: OpexVesselOption[] }) {
           <DialogHeader>
             <DialogTitle>Import fuel &amp; OPEX entries from CSV</DialogTitle>
             <DialogDescription>
-              Columns: <code className="rounded bg-slate-100 px-1 font-mono text-[11px]">vessel, date, category, amount, liters, notes</code>{" "}
+              Columns: <code className="rounded bg-slate-100 px-1 font-mono text-[.75rem]">vessel, date, category, amount, liters, notes</code>{" "}
               — dates as YYYY-MM-DD, categories Fuel / Repair / Drydock / Crew / Other, amounts in ₱ without currency
               symbols (commas are fine). Fuel rows need liters. Rows are validated individually; invalid rows are
               skipped and reported.
@@ -504,7 +504,7 @@ export function OpexImportButton({ vessels }: { vessels: OpexVesselOption[] }) {
 
           {!hasImported || previewRows.length > 0 ? (
             <div className="space-y-1.5">
-              <label htmlFor="opex-csv-file" className="block text-[12.5px] font-medium text-slate-700">
+              <label htmlFor="opex-csv-file" className="block text-[.8438rem] font-medium text-slate-700">
                 CSV file
               </label>
               <Input
@@ -535,7 +535,7 @@ export function OpexImportButton({ vessels }: { vessels: OpexVesselOption[] }) {
               <div className="max-h-[260px] overflow-auto">
                 <table className="w-full min-w-[640px] text-xs">
                   <thead className="sticky top-0 bg-white">
-                    <tr className="border-b border-slate-100 text-left text-[10.5px] font-semibold tracking-wide text-slate-500 uppercase">
+                    <tr className="border-b border-slate-100 text-left text-[.7188rem] font-semibold tracking-wide text-slate-500 uppercase">
                       <th className="px-3 py-2">Line</th>
                       <th className="px-3 py-2">Vessel</th>
                       <th className="px-3 py-2">Date</th>
@@ -563,7 +563,7 @@ export function OpexImportButton({ vessels }: { vessels: OpexVesselOption[] }) {
                 </table>
               </div>
               {previewRows.length > 8 ? (
-                <div className="border-t border-slate-100 bg-slate-50/60 px-3 py-1.5 text-[11px] text-slate-500">
+                <div className="border-t border-slate-100 bg-slate-50/60 px-3 py-1.5 text-[.75rem] text-slate-500">
                   + {previewRows.length - 8} more row(s) will be imported
                 </div>
               ) : null}
@@ -577,7 +577,7 @@ export function OpexImportButton({ vessels }: { vessels: OpexVesselOption[] }) {
                   ? `${importedCount} valid row(s) were imported. These rows were skipped:`
                   : "No rows were imported. Fix these and try again:"}
               </div>
-              <ul className="mt-1.5 max-h-[160px] space-y-1 overflow-y-auto text-[11.5px] text-red-700">
+              <ul className="mt-1.5 max-h-[160px] space-y-1 overflow-y-auto text-[.7813rem] text-red-700">
                 {importErrors.map((err, i) => (
                   <li key={i} className="flex items-start gap-1.5">
                     <X className="mt-0.5 size-3 shrink-0" /> {err}

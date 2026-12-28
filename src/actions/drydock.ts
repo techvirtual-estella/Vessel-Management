@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { DrydockStatus, JobOrderStatus, Prisma, Role } from "@prisma/client";
+import type { DrydockStatus, JobOrderStatus, Prisma, PriorityLevel, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
@@ -16,6 +16,8 @@ import {
 import { formatDate, isValidDateOnly, parseDateOnly, todayIso } from "@/lib/dates";
 import { formatPeso } from "@/lib/format";
 import { nextDrydockNumber } from "@/lib/numbering";
+import { normalizePriorityOverride } from "@/lib/priority";
+import { notifyAssignment } from "@/lib/notifications";
 
 type VesselStatusChange = { from: string; to: string } | null;
 
@@ -587,7 +589,7 @@ export async function startDrydockPlanRevisionAction(id: string): Promise<Action
 // Job orders — planned repair work items, sequenced by repair order
 // ---------------------------------------------------------------------------
 
-function parseJobOrderPlan(fd: FormData) {
+async function parseJobOrderPlan(fd: FormData) {
   const name = fdString(fd, "name");
   if (!name) throw new ActionError("Enter the job order name.");
   if (name.length > 200) throw new ActionError("Job order name is too long (max 200 characters).");
@@ -629,6 +631,12 @@ function parseJobOrderPlan(fd: FormData) {
   const notes = fdOptionalString(fd, "notes");
   if (notes && notes.length > 1000) throw new ActionError("Notes are too long (max 1000 characters).");
 
+  const assignedToId = fdOptionalString(fd, "assignedToId");
+  if (assignedToId) {
+    const assignee = await prisma.user.findUnique({ where: { id: assignedToId }, select: { id: true } });
+    if (!assignee) throw new ActionError("The selected assignee no longer exists.");
+  }
+
   return {
     name,
     sequence,
@@ -638,6 +646,9 @@ function parseJobOrderPlan(fd: FormData) {
     endDate: endRaw ? parseDateOnly(endRaw) : null,
     description,
     notes,
+    assignedToId,
+    urgencyOverride: normalizePriorityOverride(fdString(fd, "urgencyOverride")) as PriorityLevel | null,
+    importanceOverride: normalizePriorityOverride(fdString(fd, "importanceOverride")) as PriorityLevel | null,
   };
 }
 
@@ -712,7 +723,10 @@ export async function saveJobOrderAction(fd: FormData): Promise<ActionResult<{ i
     const now = new Date();
 
     if (mode === "plan") {
-      const parsed = parseJobOrderPlan(fd);
+      const parsed = await parseJobOrderPlan(fd);
+      const previous = orderId
+        ? await prisma.jobOrder.findFirst({ where: { id: orderId, jobId }, select: { assignedToId: true } })
+        : null;
       const underRevision = job.planStatus === "REVISION_REQUIRED" || job.planStatus === "REVISED";
       const editedWhileSubmitted = job.planStatus === "SUBMITTED";
       const flagRevised = underRevision || editedWhileSubmitted;
@@ -756,6 +770,16 @@ export async function saveJobOrderAction(fd: FormData): Promise<ActionResult<{ i
         summary: `${orderId ? "Updated" : "Added"} job order #${parsed.sequence} ${parsed.name} on ${job.jobNumber} (${job.vessel.name}) — est. ${formatPeso(parsed.estimatedCost)}${
           underRevision ? " (revised after review)" : editedWhileSubmitted ? " (edited while awaiting review)" : ""
         }`,
+      });
+      await notifyAssignment({
+        assigneeId: parsed.assignedToId,
+        previousAssigneeId: previous?.assignedToId ?? null,
+        actorId: user.id,
+        entityType: "job_order",
+        entityId: saved,
+        title: `Job order assigned: ${job.jobNumber} · ${parsed.name}`,
+        body: `${job.vessel.name} · est. ${formatPeso(parsed.estimatedCost)}${parsed.endDate ? ` · ends ${formatDate(parsed.endDate)}` : ""}`,
+        href: `/drydock?focus=${saved}`,
       });
       revalidatePath("/", "layout");
       return {

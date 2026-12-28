@@ -20,6 +20,11 @@ import {
 } from "@/actions/certificates";
 import { Pill } from "@/components/shared/badges";
 import { Field } from "@/components/shared/field";
+import {
+  PriorityOverrideFields,
+  UserSelectField,
+  type UserOptionLike,
+} from "@/components/shared/priority";
 import { SelectNative } from "@/components/shared/select-native";
 import { useAction } from "@/components/shared/use-action";
 import {
@@ -79,6 +84,11 @@ export type CertRow = {
   lifecycle: "ACTIVE" | "ARCHIVED";
   version: number;
   fileId: string | null;
+  responsibleUserId: string;
+  responsibleName: string | null;
+  urgencyOverride: string;
+  importanceOverride: string;
+  suggested: { urgency: "LOW" | "MEDIUM" | "HIGH"; importance: "LOW" | "MEDIUM" | "HIGH" };
 };
 
 const FILE_INPUT_CLASS =
@@ -90,9 +100,11 @@ const FILE_INPUT_CLASS =
 
 export function AddCertificateButton({
   vessels,
+  users,
   defaultVesselId,
 }: {
   vessels: VesselOption[];
+  users: UserOptionLike[];
   defaultVesselId?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -163,9 +175,20 @@ export function AddCertificateButton({
               >
                 <Input id="add-cert-file" name="file" type="file" accept="application/pdf,.pdf" required className={FILE_INPUT_CLASS} />
               </Field>
+              <UserSelectField
+                label="Responsible owner (optional)"
+                name="responsibleUserId"
+                id="add-cert-owner"
+                users={users}
+                hint="Gets in-app notifications and a digest summary when assigned."
+                unassignedLabel="Unassigned"
+              />
               <Field label="Notes" htmlFor="add-cert-notes" className="sm:col-span-2">
                 <Textarea id="add-cert-notes" name="notes" rows={2} placeholder="Survey window, conditions, remarks…" />
               </Field>
+              <div className="sm:col-span-2">
+                <PriorityOverrideFields idPrefix="add-cert-priority" hint="Leave Auto to classify from expiry urgency and certificate importance (default High)." />
+              </div>
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>
@@ -191,10 +214,12 @@ export function CertificateRowActions({
   cert,
   history,
   canManage,
+  users,
 }: {
   cert: CertRow;
   history: CertHistoryVersion[];
   canManage: boolean;
+  users: UserOptionLike[];
 }) {
   const [showHistory, setShowHistory] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
@@ -290,13 +315,13 @@ export function CertificateRowActions({
               >
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Pill tone={v.lifecycle === "ACTIVE" ? "green" : "slate"}>v{v.version}</Pill>
-                  <span className="text-[13px] font-semibold text-slate-800">{v.lifecycle === "ACTIVE" ? "Active" : "Archived"}</span>
-                  <span className="font-mono text-[11.5px] text-slate-500">{v.certNumber}</span>
-                  <span className="ml-auto text-[11.5px] text-slate-500 tabular-nums">
+                  <span className="text-[.875rem] font-semibold text-slate-800">{v.lifecycle === "ACTIVE" ? "Active" : "Archived"}</span>
+                  <span className="font-mono text-[.7813rem] text-slate-500">{v.certNumber}</span>
+                  <span className="ml-auto text-[.7813rem] text-slate-500 tabular-nums">
                     {formatDate(v.issueDate)} → {formatDate(v.expiryDate)}
                   </span>
                 </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-slate-500">
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[.7813rem] text-slate-500">
                   {v.archivedLabel ? <span>Archived {v.archivedLabel}</span> : <span>Currently tracked for expiry alerts</span>}
                   {v.fileId ? (
                     <a
@@ -311,7 +336,7 @@ export function CertificateRowActions({
                     <span className="text-slate-400">No file attached</span>
                   )}
                 </div>
-                {v.notes ? <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">{v.notes}</p> : null}
+                {v.notes ? <p className="mt-1 text-[.7813rem] leading-relaxed text-slate-500">{v.notes}</p> : null}
               </li>
             ))}
           </ol>
@@ -343,9 +368,26 @@ export function CertificateRowActions({
               <Field label="Expiry date" htmlFor={`edit-cert-expiry-${cert.id}`} required>
                 <Input id={`edit-cert-expiry-${cert.id}`} name="expiryDate" type="date" defaultValue={cert.expiryDate} required />
               </Field>
+              <UserSelectField
+                label="Responsible owner"
+                name="responsibleUserId"
+                id={`edit-cert-owner-${cert.id}`}
+                users={users}
+                defaultValue={cert.responsibleUserId}
+                hint="Changing the owner sends the new owner an in-app notification."
+              />
               <Field label="Notes" htmlFor={`edit-cert-notes-${cert.id}`} className="sm:col-span-2">
                 <Textarea id={`edit-cert-notes-${cert.id}`} name="notes" rows={3} defaultValue={cert.notes} />
               </Field>
+              <div className="sm:col-span-2">
+                <PriorityOverrideFields
+                  urgencyOverride={cert.urgencyOverride}
+                  importanceOverride={cert.importanceOverride}
+                  suggested={cert.suggested}
+                  idPrefix={`edit-cert-priority-${cert.id}`}
+                  hint="Auto uses expiry date for urgency and defaults importance to High."
+                />
+              </div>
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowEdit(false)} disabled={busy}>
@@ -411,9 +453,25 @@ export function CertificateRowActions({
                   className={FILE_INPUT_CLASS}
                 />
               </Field>
+              <UserSelectField
+                label="Responsible owner"
+                name="responsibleUserId"
+                id={`renew-cert-owner-${cert.id}`}
+                users={users}
+                defaultValue={cert.responsibleUserId}
+                hint="Kept from the previous version unless changed; a new owner is notified."
+              />
               <Field label="Notes" htmlFor={`renew-cert-notes-${cert.id}`} className="sm:col-span-2">
                 <Textarea id={`renew-cert-notes-${cert.id}`} name="notes" rows={2} placeholder="Renewal remarks…" />
               </Field>
+              <div className="sm:col-span-2">
+                <PriorityOverrideFields
+                  urgencyOverride={cert.urgencyOverride}
+                  importanceOverride={cert.importanceOverride}
+                  suggested={cert.suggested}
+                  idPrefix={`renew-cert-priority-${cert.id}`}
+                />
+              </div>
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowRenew(false)} disabled={busy}>

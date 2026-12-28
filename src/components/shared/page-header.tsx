@@ -12,7 +12,7 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-[22px] leading-tight font-semibold tracking-tight text-slate-900 sm:text-2xl">
+        <h1 className="text-[1.5rem] leading-tight font-semibold tracking-tight text-slate-900 sm:text-2xl">
           {title}
         </h1>
         {description ? (

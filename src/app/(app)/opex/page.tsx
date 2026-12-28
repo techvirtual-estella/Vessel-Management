@@ -193,8 +193,8 @@ export default async function OpexPage({
   const hasFilters = Boolean(vesselFilterValid) || monthsCount !== 6;
 
   const kpiCard = "rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
-  const kpiLabel = "text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase";
-  const kpiValue = "mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums";
+  const kpiLabel = "text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase";
+  const kpiValue = "mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums";
   const kpiSub = "mt-2 text-xs leading-relaxed text-slate-500";
 
   return (
@@ -237,7 +237,7 @@ export default async function OpexPage({
           </SelectNative>
           <button
             type="submit"
-            className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#14315c]"
+            className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[.875rem] font-medium text-white transition-colors hover:bg-[#14315c]"
           >
             Apply
           </button>
@@ -366,7 +366,7 @@ export default async function OpexPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[920px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                   <th className="px-5 py-3">Date</th>
                   <th className="px-4 py-3">Vessel</th>
                   <th className="px-4 py-3">Category</th>
@@ -388,7 +388,7 @@ export default async function OpexPage({
                       <td className="px-4 py-3.5">
                         <Link
                           href={`/vessels/${row.vesselId}`}
-                          className="text-[13px] font-medium whitespace-nowrap text-slate-700 hover:text-teal-700 hover:underline"
+                          className="text-[.875rem] font-medium whitespace-nowrap text-slate-700 hover:text-teal-700 hover:underline"
                         >
                           {row.vesselName}
                         </Link>
@@ -396,7 +396,7 @@ export default async function OpexPage({
                       <td className="px-4 py-3.5">
                         <OpexCategoryBadge category={row.category} />
                       </td>
-                      <td className="px-4 py-3.5 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                      <td className="px-4 py-3.5 text-right text-[.875rem] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                         {formatPeso(row.amount)}
                       </td>
                       <td className="px-4 py-3.5 text-right text-xs whitespace-nowrap text-slate-600 tabular-nums">
@@ -405,7 +405,7 @@ export default async function OpexPage({
                       <td className="px-4 py-3.5 text-right text-xs whitespace-nowrap text-slate-600 tabular-nums">
                         {perLiter !== null ? `₱${perLiter.toFixed(2)}` : <span className="text-slate-300">—</span>}
                       </td>
-                      <td className="max-w-[280px] px-4 py-3.5 text-[12.5px] leading-relaxed text-slate-600">
+                      <td className="max-w-[280px] px-4 py-3.5 text-[.8438rem] leading-relaxed text-slate-600">
                         {row.notes ? <span title={row.notes}>{row.notes}</span> : <span className="text-slate-300">—</span>}
                       </td>
                       <td className="px-5 py-3.5">
@@ -420,7 +420,7 @@ export default async function OpexPage({
                   <td colSpan={3} className="px-5 py-3 text-xs font-semibold text-slate-600">
                     Total — {rows.length} entr{rows.length === 1 ? "y" : "ies"}
                   </td>
-                  <td className="px-4 py-3 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                  <td className="px-4 py-3 text-right text-[.875rem] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                     {formatPeso(totalOpex)}
                   </td>
                   <td className="px-4 py-3 text-right text-xs font-semibold whitespace-nowrap text-slate-700 tabular-nums">
@@ -429,7 +429,7 @@ export default async function OpexPage({
                   <td className="px-4 py-3 text-right text-xs font-semibold whitespace-nowrap text-slate-700 tabular-nums">
                     {blended !== null ? `₱${blended.toFixed(2)}` : "—"}
                   </td>
-                  <td colSpan={2} className="px-5 py-3 text-right text-[11px] text-slate-400">
+                  <td colSpan={2} className="px-5 py-3 text-right text-[.75rem] text-slate-400">
                     Fuel average across the period
                   </td>
                 </tr>
@@ -446,7 +446,7 @@ export default async function OpexPage({
         </p>
       ) : null}
 
-      <p className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
+      <p className="mt-3 flex items-center gap-1.5 text-[.75rem] text-slate-400">
         <Ship className="size-3.5" /> All amounts in Philippine pesos (₱). Data as of {formatDateTime(new Date())}{" "}
         (Asia/Manila).
       </p>

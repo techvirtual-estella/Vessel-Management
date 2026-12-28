@@ -15,7 +15,7 @@ export function TabNav({ tabs, current }: { tabs: TabItem[]; current: string }) 
             href={tab.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-colors",
+              "inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-[.875rem] font-medium transition-colors",
               active
                 ? "bg-[#0c2140] text-white shadow-sm"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
@@ -25,7 +25,7 @@ export function TabNav({ tabs, current }: { tabs: TabItem[]; current: string }) 
             {typeof tab.count === "number" ? (
               <span
                 className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[10.5px] leading-none font-semibold tabular-nums",
+                  "rounded-full px-1.5 py-0.5 text-[.7188rem] leading-none font-semibold tabular-nums",
                   active ? "bg-white/15 text-teal-200" : "bg-slate-100 text-slate-500",
                 )}
               >

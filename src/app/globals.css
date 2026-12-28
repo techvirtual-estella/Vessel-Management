@@ -9,6 +9,23 @@
   --font-heading: var(--font-sans);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
+  /* Readability pass: +1px on small labels, +2px on table/body text.
+     Rem-based so the Small/Normal/Large text-size preference scales everything. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.55;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.6;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.5;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.3;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 1.2;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -127,7 +144,7 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
-    font-size: 0.96875rem; /* 15.5px at the default 16px root, scales with text-size */
+    font-size: 1.0625rem; /* 17px at the default 16px root, scales with text-size */
     line-height: 1.6;
     letter-spacing: 0.005em;
   }
@@ -160,10 +177,10 @@
   line-height: 1.68;
 }
 html:has(.vp-text-small) {
-  font-size: 14.25px;
+  font-size: 15px;
 }
 html:has(.vp-text-large) {
-  font-size: 17.25px;
+  font-size: 18px;
 }
 
 /* Subtle grid used on the login hero */

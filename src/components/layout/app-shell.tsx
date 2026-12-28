@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Anchor,
+  Bell,
   BookOpen,
   CalendarRange,
   ClipboardCheck,
@@ -13,6 +14,7 @@ import {
   FileCheck2,
   Fuel,
   LayoutDashboard,
+  ListTodo,
   LogOut,
   Menu,
   ScrollText,
@@ -49,6 +51,7 @@ const NAV_GROUPS = [
   {
     label: "Fleet Operations",
     items: [
+      { href: "/tasks", label: "Tasks", icon: ListTodo },
       { href: "/vessels", label: "Vessels", icon: Ship },
       { href: "/certificates", label: "Certificates", icon: FileCheck2 },
       { href: "/maintenance", label: "Defects & Maintenance", icon: Wrench },
@@ -69,15 +72,26 @@ const NAV_GROUPS = [
   },
 ] as const;
 
+function UnreadBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span className="absolute -top-1 -right-1 flex min-w-[1.125rem] items-center justify-center rounded-full bg-red-500 px-1 text-[.6875rem] leading-4 font-semibold text-white ring-2 ring-[#0c2140]">
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
 function SidebarContent({
   pathname,
   user,
   companyName,
+  unreadCount,
   onNavigate,
 }: {
   pathname: string;
   user: ShellUser;
   companyName: string;
+  unreadCount: number;
   onNavigate?: () => void;
 }) {
   const roleLabel = ROLE_LABELS[user.role as RoleKey] ?? user.role;
@@ -89,8 +103,8 @@ function SidebarContent({
           <Anchor className="size-5" />
         </div>
         <div className="min-w-0">
-          <div className="text-[15px] leading-tight font-semibold tracking-tight text-white">VesselPortal</div>
-          <div className="truncate text-[11px] font-medium tracking-wide text-sky-200/55 uppercase">
+          <div className="text-[1.0625rem] leading-tight font-semibold tracking-tight text-white">VesselPortal</div>
+          <div className="truncate text-[.75rem] font-medium tracking-wide text-sky-200/55 uppercase">
             {companyName}
           </div>
         </div>
@@ -99,7 +113,7 @@ function SidebarContent({
       <nav className="vp-scrollbar-thin flex-1 overflow-y-auto px-3 pb-4">
         {NAV_GROUPS.map((group) => (
           <div key={group.label}>
-            <div className="px-3 pt-5 pb-1.5 text-[10px] font-semibold tracking-[0.15em] text-slate-400/70 uppercase">
+            <div className="px-3 pt-5 pb-1.5 text-[.6875rem] font-semibold tracking-[0.15em] text-slate-400/70 uppercase">
               {group.label}
             </div>
             <div className="space-y-0.5">
@@ -114,7 +128,7 @@ function SidebarContent({
                     href={item.href}
                     onClick={onNavigate}
                     className={cn(
-                      "group flex items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors",
+                      "group flex items-center gap-3 rounded-lg px-3 py-2 text-[.9688rem] font-medium transition-colors",
                       active
                         ? "bg-white/10 text-white shadow-sm ring-1 ring-white/10"
                         : "text-slate-300/80 hover:bg-white/[0.06] hover:text-white",
@@ -142,12 +156,21 @@ function SidebarContent({
             {initials(user.name)}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[13px] font-medium text-white">{user.name}</div>
-            <div className="truncate text-[11px] text-sky-200/55">
+            <div className="truncate text-[.875rem] font-medium text-white">{user.name}</div>
+            <div className="truncate text-[.75rem] text-sky-200/55">
               {roleLabel}
               {user.department ? ` · ${user.department}` : ""}
             </div>
           </div>
+          <Link
+            href="/notifications"
+            title={unreadCount > 0 ? `${unreadCount} unread notification(s)` : "Notifications"}
+            aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
+            className="relative rounded-md p-2 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <Bell className="size-4" />
+            <UnreadBadge count={unreadCount} />
+          </Link>
           <form action={logoutAction}>
             <button
               type="submit"
@@ -167,10 +190,12 @@ function SidebarContent({
 export function AppShell({
   user,
   companyName,
+  unreadCount = 0,
   children,
 }: {
   user: ShellUser;
   companyName: string;
+  unreadCount?: number;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -183,7 +208,7 @@ export function AppShell({
       data-text-size={textSize.toLowerCase()}
     >
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block">
-        <SidebarContent pathname={pathname} user={user} companyName={companyName} />
+        <SidebarContent pathname={pathname} user={user} companyName={companyName} unreadCount={unreadCount} />
       </aside>
 
       <div className="lg:pl-64">
@@ -202,6 +227,18 @@ export function AppShell({
             </div>
             <span className="text-sm font-semibold">VesselPortal</span>
           </div>
+          <Link
+            href="/notifications"
+            aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
+            className="relative ml-auto rounded-lg p-2 text-slate-600 hover:bg-muted"
+          >
+            <Bell className="size-5" />
+            <span className={unreadCount > 0 ? "" : "hidden"}>
+              <span className="absolute -top-0.5 -right-0.5 flex min-w-[1.125rem] items-center justify-center rounded-full bg-red-500 px-1 text-[.6875rem] leading-4 font-semibold text-white ring-2 ring-white">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
+            </span>
+          </Link>
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
@@ -218,6 +255,7 @@ export function AppShell({
             pathname={pathname}
             user={user}
             companyName={companyName}
+            unreadCount={unreadCount}
             onNavigate={() => setMobileOpen(false)}
           />
         </SheetContent>

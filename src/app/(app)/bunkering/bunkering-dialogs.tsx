@@ -136,15 +136,15 @@ function BunkerFormFields({
       <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-600 sm:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-medium text-slate-700">Total cost</span>
-          <span className="text-[15px] font-semibold text-slate-900 tabular-nums">
+          <span className="text-[1.0625rem] font-semibold text-slate-900 tabular-nums">
             {totalPreview !== null ? formatPeso(totalPreview) : "—"}
           </span>
         </div>
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-slate-500">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[.7813rem] text-slate-500">
           <span>Saving also posts a linked FUEL entry to OPEX &amp; Fuel (kept in sync on edit and delete).</span>
           {litersPreview !== null ? <span>OPEX volume ≈ {formatLiters(litersPreview)}</span> : null}
         </div>
-        <div className="mt-1 text-[11px] text-slate-400">
+        <div className="mt-1 text-[.75rem] text-slate-400">
           OPEX liters are estimated from the grade density ({BUNKER_GRADE_META[grade as BunkerGradeKey]?.litersPerMt ?? 1000} L per MT).
         </div>
       </div>

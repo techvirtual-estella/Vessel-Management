@@ -99,7 +99,7 @@ export function LoginForm({
           </div>
           <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
             Click a role to fill its credentials. Shared password:{" "}
-            <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-700 ring-1 ring-slate-200">
+            <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[.75rem] text-slate-700 ring-1 ring-slate-200">
               {demo.password}
             </code>
             . Remove these hints before real use.

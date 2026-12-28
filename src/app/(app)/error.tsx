@@ -26,7 +26,7 @@ export default function AppError({
         has not been changed by this error. Try again; if the problem persists, check the portal container logs.
       </p>
       {error.digest ? (
-        <p className="mt-3 font-mono text-[11px] text-slate-400">Reference: {error.digest}</p>
+        <p className="mt-3 font-mono text-[.75rem] text-slate-400">Reference: {error.digest}</p>
       ) : null}
       <div className="mt-5">
         <Button type="button" onClick={() => reset()}>

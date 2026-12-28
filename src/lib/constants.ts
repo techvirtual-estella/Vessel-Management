@@ -272,3 +272,66 @@ export const ROLE_CHANGE_STATUS_LABELS: Record<"PENDING" | "APPROVED" | "REJECTE
   APPROVED: "Approved",
   REJECTED: "Rejected",
 };
+
+/* -------------------------------------------------------------------------- */
+/* Urgency / importance classification (Eisenhower matrix)                    */
+/* -------------------------------------------------------------------------- */
+
+export const PRIORITY_LEVELS = ["LOW", "MEDIUM", "HIGH"] as const;
+export type PriorityLevelKey = (typeof PRIORITY_LEVELS)[number];
+export const PRIORITY_LEVEL_LABELS: Record<PriorityLevelKey, string> = {
+  LOW: "Low",
+  MEDIUM: "Medium",
+  HIGH: "High",
+};
+
+export const QUADRANTS = ["DO_FIRST", "SCHEDULE", "DELEGATE", "LATER"] as const;
+export type QuadrantKey = (typeof QUADRANTS)[number];
+export const QUADRANT_META: Record<
+  QuadrantKey,
+  { label: string; action: string; description: string; tone: "red" | "blue" | "orange" | "slate"; dotClass: string }
+> = {
+  DO_FIRST: {
+    label: "Do First",
+    action: "Urgent + Important",
+    description: "Act now — high urgency and high importance.",
+    tone: "red",
+    dotClass: "bg-red-500",
+  },
+  SCHEDULE: {
+    label: "Schedule",
+    action: "Important, not urgent",
+    description: "Plan time on the calendar before it becomes urgent.",
+    tone: "blue",
+    dotClass: "bg-blue-500",
+  },
+  DELEGATE: {
+    label: "Delegate",
+    action: "Urgent, not important",
+    description: "Hand off or simplify where possible.",
+    tone: "orange",
+    dotClass: "bg-orange-500",
+  },
+  LATER: {
+    label: "Later",
+    action: "Not urgent, not important",
+    description: "Review later or drop if it no longer matters.",
+    tone: "slate",
+    dotClass: "bg-slate-400",
+  },
+};
+
+export const TASK_STATUSES = ["OPEN", "IN_PROGRESS", "DONE"] as const;
+export type TaskStatusKey = (typeof TASK_STATUSES)[number];
+export const TASK_STATUS_LABELS: Record<TaskStatusKey, string> = {
+  OPEN: "Open",
+  IN_PROGRESS: "In Progress",
+  DONE: "Done",
+};
+
+export const NOTIFICATION_KIND_LABELS = {
+  ASSIGNMENT: "Assigned to you",
+  DIGEST: "Daily digest",
+  TASK: "Task",
+  SYSTEM: "System",
+} as const;

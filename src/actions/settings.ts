@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { ActionError, runAction, type ActionResult } from "@/lib/action-result";
-import { fdString, isValidEmail } from "@/lib/form";
+import { fdOptionalString, fdString, isValidEmail } from "@/lib/form";
 import { saveSettings } from "@/lib/settings";
 import { runExpiryDigest } from "@/lib/digest";
+import { getMailConfig, sendMail } from "@/lib/mail";
 
 export async function updateSettingsAction(fd: FormData): Promise<ActionResult> {
   return runAction(async () => {
@@ -53,7 +54,7 @@ export async function updateSettingsAction(fd: FormData): Promise<ActionResult> 
   });
 }
 
-export async function runDigestNowAction(): Promise<ActionResult<{ matchedCount: number }>> {
+export async function runDigestNowAction(): Promise<ActionResult<{ matchedCount: number; emailStatus: string }>> {
   return runAction(async () => {
     const user = await requirePermission("settings.manage");
     const result = await runExpiryDigest("manual", { id: user.id, name: user.name });
@@ -64,14 +65,50 @@ export async function runDigestNowAction(): Promise<ActionResult<{ matchedCount:
       recordId: "expiry",
       summary: result.alreadyRan
         ? `Expiry digest already generated today — ${result.matchedCount} certificate(s) need attention`
-        : `Expiry digest run manually — ${result.matchedCount} certificate(s) need attention`,
+        : `Expiry digest run manually — ${result.matchedCount} certificate(s) need attention; email ${result.emailStatus.toLowerCase()}`,
     });
     revalidatePath("/", "layout");
+    const delivery =
+      result.emailStatus === "SENT"
+        ? "Email sent to configured recipients and responsible users"
+        : result.emailStatus === "FAILED"
+          ? `Email delivery failed (${result.emailError ?? "SMTP error"}) — digest and in-app notifications were still saved`
+          : "Email not configured — digest logged and in-app notifications created";
     return {
       message: result.alreadyRan
         ? `Today's expiry digest was already generated — ${result.matchedCount} certificate(s) need attention.`
-        : `Digest written to logs/expiry-digest.log — ${result.matchedCount} certificate(s) need attention.`,
-      data: { matchedCount: result.matchedCount },
+        : `${delivery}. ${result.matchedCount} certificate(s) flagged, ${result.notifiedCount} in-app notification(s).`,
+      data: { matchedCount: result.matchedCount, emailStatus: result.emailStatus },
     };
+  });
+}
+
+export async function sendTestEmailAction(fd: FormData): Promise<ActionResult<{ to: string }>> {
+  return runAction(async () => {
+    const user = await requirePermission("settings.manage");
+    const config = getMailConfig();
+    if (!config.configured) {
+      throw new ActionError(
+        `Email not configured. Set ${config.missing.join(", ") || "SMTP_HOST and MAIL_FROM"} in .env and restart the app.`,
+      );
+    }
+    const to = fdOptionalString(fd, "to") ?? user.email;
+    if (!isValidEmail(to)) throw new ActionError("Enter a valid recipient email address.");
+    const result = await sendMail({
+      to,
+      subject: "[VesselPortal] SMTP test email",
+      text: `This is a test email from the Vessel Management Portal.\n\nSent to ${to} at ${new Date().toISOString()} after SMTP was configured.`,
+    });
+    if (result.status !== "SENT") {
+      throw new ActionError(result.error ?? "SMTP test failed.");
+    }
+    await logAudit({
+      userId: user.id,
+      action: "TEST_EMAIL_SENT",
+      tableName: "settings",
+      recordId: "smtp",
+      summary: `SMTP test email sent to ${to}`,
+    });
+    return { message: `Test email sent to ${to}.`, data: { to } };
   });
 }

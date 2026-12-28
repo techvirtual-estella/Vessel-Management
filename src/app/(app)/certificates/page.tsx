@@ -7,16 +7,22 @@ import { getSettings } from "@/lib/settings";
 import {
   CERT_DOC_TYPES,
   CERT_STATUS_LABELS,
+  QUADRANTS,
+  QUADRANT_META,
   VESSEL_TYPE_LABELS,
   type CertStatusKey,
+  type QuadrantKey,
   type VesselTypeKey,
 } from "@/lib/constants";
-import { formatDate, toIsoDate, todayIso } from "@/lib/dates";
+import { daysUntil, formatDate, toIsoDate, todayIso } from "@/lib/dates";
 import { getCertStatus } from "@/lib/cert-status";
+import { getActiveUserOptions } from "@/lib/people";
+import { resolvePriorityFor, suggestPriority, type PriorityPair } from "@/lib/priority";
 import { CertExpiryBadge, Pill } from "@/components/shared/badges";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButtons, type ExportPayload } from "@/components/shared/export-buttons";
 import { PageHeader } from "@/components/shared/page-header";
+import { PriorityBadges } from "@/components/shared/priority";
 import { SelectNative } from "@/components/shared/select-native";
 import { TabNav } from "@/components/shared/tab-nav";
 import {
@@ -64,14 +70,20 @@ export default async function CertificatesPage({
   const lifecycle = lifecycleParam === "archived" || lifecycleParam === "all" ? lifecycleParam : "active";
   const vesselFilter = one(params.vessel);
   const typeFilter = one(params.type);
+  const priorityRaw = one(params.priority);
+  const priorityFilter = (QUADRANTS as readonly string[]).includes(priorityRaw) ? priorityRaw : "";
+  const ownerFilter = one(params.owner);
   const searchQuery = one(params.q);
+  const focusId = one(params.focus);
 
-  const [vessels, allCerts] = await Promise.all([
+  const [vessels, users, allCerts] = await Promise.all([
     prisma.vessel.findMany({ select: { id: true, name: true, type: true }, orderBy: { name: "asc" } }),
+    getActiveUserOptions(),
     prisma.certificate.findMany({
       include: {
         vessel: { select: { id: true, name: true } },
         file: { select: { id: true, originalName: true, size: true } },
+        responsibleUser: { select: { id: true, name: true } },
       },
       orderBy: [{ vessel: { name: "asc" } }, { docType: "asc" }, { version: "desc" }],
     }),
@@ -79,8 +91,40 @@ export default async function CertificatesPage({
 
   type CertWithRelations = (typeof allCerts)[number];
 
-  const toRow = (cert: CertWithRelations): CertRow & { statusKey: CertStatusKey; days: number; issueIso: string; expiryIso: string; archivedLabel: string | null; fileName: string; fileSize: number } => {
+  const ownerFilterValue = users.some((u) => u.id === ownerFilter) ? ownerFilter : "";
+
+  const toRow = (
+    cert: CertWithRelations,
+  ): CertRow & {
+    statusKey: CertStatusKey;
+    days: number;
+    issueIso: string;
+    expiryIso: string;
+    archivedLabel: string | null;
+    fileName: string;
+    fileSize: number;
+    urgency: PriorityPair["urgency"];
+    importance: PriorityPair["importance"];
+    quadrant: QuadrantKey;
+    overridden: boolean;
+  } => {
     const status = getCertStatus(cert.expiryDate);
+    const days = daysUntil(cert.expiryDate);
+    const baseInput = { daysUntilDue: days, defaultImportance: "HIGH" as const };
+    const suggested = suggestPriority(baseInput);
+    const resolved = resolvePriorityFor({
+      ...baseInput,
+      urgencyOverride: cert.urgencyOverride,
+      importanceOverride: cert.importanceOverride,
+    });
+    const quadrant: QuadrantKey =
+      resolved.urgency !== "LOW" && resolved.importance !== "LOW"
+        ? "DO_FIRST"
+        : resolved.urgency === "LOW" && resolved.importance !== "LOW"
+          ? "SCHEDULE"
+          : resolved.urgency !== "LOW" && resolved.importance === "LOW"
+            ? "DELEGATE"
+            : "LATER";
     return {
       id: cert.id,
       vesselId: cert.vesselId,
@@ -98,8 +142,17 @@ export default async function CertificatesPage({
       fileName: cert.file?.originalName ?? "",
       fileSize: cert.file?.size ?? 0,
       statusKey: status.status,
-      days: status.days,
+      days,
       archivedLabel: cert.archivedAt ? toIsoDate(cert.archivedAt) : null,
+      responsibleUserId: cert.responsibleUserId ?? "",
+      responsibleName: cert.responsibleUser?.name ?? null,
+      urgencyOverride: cert.urgencyOverride ?? "",
+      importanceOverride: cert.importanceOverride ?? "",
+      suggested,
+      urgency: resolved.urgency,
+      importance: resolved.importance,
+      quadrant,
+      overridden: Boolean(cert.urgencyOverride || cert.importanceOverride),
     };
   };
 
@@ -138,9 +191,13 @@ export default async function CertificatesPage({
     .filter((row) => (statusFilter && STATUS_KEYS.includes(statusFilter as CertStatusKey) ? row.statusKey === statusFilter : true))
     .filter((row) => (vesselFilter ? row.vesselId === vesselFilter : true))
     .filter((row) => (typeFilter ? row.docType === typeFilter : true))
+    .filter((row) => (priorityFilter ? row.quadrant === priorityFilter : true))
+    .filter((row) => (ownerFilterValue ? row.responsibleUserId === ownerFilterValue : true))
     .filter((row) =>
       query
-        ? [row.docType, row.certNumber, row.notes, row.vesselName].some((field) => field.toLowerCase().includes(query))
+        ? [row.docType, row.certNumber, row.notes, row.vesselName, row.responsibleName ?? ""].some((field) =>
+            field.toLowerCase().includes(query),
+          )
         : true,
     )
     .sort((a, b) => {
@@ -156,6 +213,8 @@ export default async function CertificatesPage({
   const keep = new URLSearchParams();
   if (vesselFilter) keep.set("vessel", vesselFilter);
   if (typeFilter) keep.set("type", typeFilter);
+  if (priorityFilter) keep.set("priority", priorityFilter);
+  if (ownerFilterValue) keep.set("owner", ownerFilterValue);
   if (searchQuery) keep.set("q", searchQuery);
   function hrefWith(overrides: Record<string, string | undefined>, keepLifecycle = true): string {
     const p = new URLSearchParams();
@@ -169,7 +228,7 @@ export default async function CertificatesPage({
     return `/certificates${s ? `?${s}` : ""}`;
   }
 
-  const hasFilters = Boolean(statusFilter || vesselFilter || typeFilter || searchQuery);
+  const hasFilters = Boolean(statusFilter || vesselFilter || typeFilter || priorityFilter || ownerFilterValue || searchQuery);
 
   const exportPayload: ExportPayload = {
     filename: "certificate-register",
@@ -186,6 +245,8 @@ export default async function CertificatesPage({
       { header: "Expiry Date", key: "expiryDate" },
       { header: "Days to Expiry", key: "days" },
       { header: "Expiry Status", key: "status" },
+      { header: "Priority", key: "priority" },
+      { header: "Responsible Owner", key: "owner" },
       { header: "Archived On", key: "archived" },
       { header: "File", key: "file" },
       { header: "Notes", key: "notes" },
@@ -200,6 +261,8 @@ export default async function CertificatesPage({
       expiryDate: row.expiryDate,
       days: row.days,
       status: CERT_STATUS_LABELS[row.statusKey],
+      priority: `${QUADRANT_META[row.quadrant].label} (U ${row.urgency} / I ${row.importance})`,
+      owner: row.responsibleName ?? "",
       archived: row.archivedLabel ?? "",
       file: row.fileName,
       notes: row.notes,
@@ -216,7 +279,7 @@ export default async function CertificatesPage({
         actions={
           <>
             <ExportButtons payload={exportPayload} />
-            {canManage ? <AddCertificateButton vessels={vessels} defaultVesselId={vesselFilter || undefined} /> : null}
+            {canManage ? <AddCertificateButton vessels={vessels} users={users} defaultVesselId={vesselFilter || undefined} /> : null}
           </>
         }
       />
@@ -230,12 +293,12 @@ export default async function CertificatesPage({
           }`}
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Active certificates</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Active certificates</span>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#0c2140] text-teal-300">
               <FileCheck2 className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {activeRows.length}
           </div>
           <div className="mt-2 text-xs text-slate-500">
@@ -256,14 +319,14 @@ export default async function CertificatesPage({
               }`}
             >
               <div className="flex items-start justify-between gap-2">
-                <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">
+                <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">
                   {CERT_STATUS_LABELS[key]}
                 </span>
                 <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${tones.icon}`}>
                   <Icon className="size-4" />
                 </span>
               </div>
-              <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+              <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
                 {statusCounts[key]}
               </div>
               <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
@@ -275,7 +338,7 @@ export default async function CertificatesPage({
         })}
       </div>
 
-      <p className="mt-3 mb-5 text-[11.5px] text-slate-500">
+      <p className="mt-3 mb-5 text-[.7813rem] text-slate-500">
         Colour key for active certificates:{" "}
         <span className="font-medium text-emerald-700">Green — Valid (&gt; 90 days)</span> ·{" "}
         <span className="font-medium text-yellow-700">Yellow — Expiring Soon (30–90 days)</span> ·{" "}
@@ -331,9 +394,25 @@ export default async function CertificatesPage({
                 </option>
               ))}
             </SelectNative>
+            <SelectNative name="priority" defaultValue={priorityFilter} aria-label="Filter by priority quadrant" wrapperClassName="w-[150px]">
+              <option value="">All priorities</option>
+              {QUADRANTS.map((q) => (
+                <option key={q} value={q}>
+                  {QUADRANT_META[q].label}
+                </option>
+              ))}
+            </SelectNative>
+            <SelectNative name="owner" defaultValue={ownerFilterValue} aria-label="Filter by responsible owner" wrapperClassName="w-[150px]">
+              <option value="">All owners</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </SelectNative>
             <button
               type="submit"
-              className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#14315c]"
+              className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[.875rem] font-medium text-white transition-colors hover:bg-[#14315c]"
             >
               Apply
             </button>
@@ -369,37 +448,43 @@ export default async function CertificatesPage({
                     Clear filters
                   </Link>
                 ) : canManage && lifecycle === "active" ? (
-                  <AddCertificateButton vessels={vessels} defaultVesselId={vesselFilter || undefined} />
+                  <AddCertificateButton vessels={vessels} users={users} defaultVesselId={vesselFilter || undefined} />
                 ) : undefined
               }
             />
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] text-sm">
+            <table className="w-full min-w-[1280px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                   <th className="px-5 py-3">Vessel</th>
                   <th className="px-4 py-3">Certificate</th>
                   <th className="px-4 py-3">Cert no.</th>
                   <th className="px-4 py-3">Issued</th>
                   <th className="px-4 py-3">Expiry</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Priority</th>
+                  <th className="px-4 py-3">Owner</th>
                   <th className="px-4 py-3">File</th>
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((row) => (
-                  <tr key={row.id} className="align-top transition-colors hover:bg-slate-50/60">
+                  <tr
+                    key={row.id}
+                    id={`cert-${row.id}`}
+                    className={`align-top transition-colors hover:bg-slate-50/60 ${row.id === focusId ? "bg-teal-50/60 ring-1 ring-inset ring-teal-300" : ""}`}
+                  >
                     <td className="px-5 py-3.5">
                       <Link
                         href={`/vessels/${row.vesselId}`}
-                        className="text-[13px] font-medium text-slate-800 hover:text-teal-700 hover:underline"
+                        className="text-[.875rem] font-medium text-slate-800 hover:text-teal-700 hover:underline"
                       >
                         {row.vesselName}
                       </Link>
-                      <div className="mt-0.5 text-[11px] text-slate-400">
+                      <div className="mt-0.5 text-[.75rem] text-slate-400">
                         {(() => {
                           const t = vessels.find((v) => v.id === row.vesselId)?.type as VesselTypeKey | undefined;
                           return t ? VESSEL_TYPE_LABELS[t] ?? t : "";
@@ -408,13 +493,13 @@ export default async function CertificatesPage({
                     </td>
                     <td className="max-w-[260px] px-4 py-3.5">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[13px] font-medium text-slate-800">{row.docType}</span>
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-slate-500">
+                        <span className="text-[.875rem] font-medium text-slate-800">{row.docType}</span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[.7188rem] font-medium text-slate-500">
                           v{row.version}
                         </span>
                       </div>
                       {row.notes ? (
-                        <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-slate-500" title={row.notes}>
+                        <p className="mt-1 line-clamp-2 text-[.7813rem] leading-relaxed text-slate-500" title={row.notes}>
                           {row.notes}
                         </p>
                       ) : null}
@@ -425,7 +510,7 @@ export default async function CertificatesPage({
                     </td>
                     <td className="px-4 py-3.5 text-xs whitespace-nowrap text-slate-700 tabular-nums">
                       <div className="font-medium">{formatDate(row.expiryDate)}</div>
-                      <div className="mt-0.5 text-[11px] text-slate-400">
+                      <div className="mt-0.5 text-[.75rem] text-slate-400">
                         {row.days < 0
                           ? `${Math.abs(row.days)}d past expiry`
                           : row.days === 0
@@ -442,10 +527,21 @@ export default async function CertificatesPage({
                             Archived
                           </Pill>
                           {row.archivedLabel ? (
-                            <div className="text-[11px] text-slate-400">on {formatDate(row.archivedLabel)}</div>
+                            <div className="text-[.75rem] text-slate-400">on {formatDate(row.archivedLabel)}</div>
                           ) : null}
                         </div>
                       )}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <PriorityBadges
+                        urgency={row.urgency}
+                        importance={row.importance}
+                        urgencyOverridden={Boolean(row.urgencyOverride)}
+                        importanceOverridden={Boolean(row.importanceOverride)}
+                      />
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-slate-600">
+                      {row.responsibleName ?? <span className="text-slate-400">Unassigned</span>}
                     </td>
                     <td className="px-4 py-3.5">
                       {row.fileId ? (
@@ -476,9 +572,15 @@ export default async function CertificatesPage({
                           lifecycle: row.lifecycle,
                           version: row.version,
                           fileId: row.fileId,
+                          responsibleUserId: row.responsibleUserId,
+                          responsibleName: row.responsibleName,
+                          urgencyOverride: row.urgencyOverride,
+                          importanceOverride: row.importanceOverride,
+                          suggested: row.suggested,
                         }}
                         history={historyMap.get(`${row.vesselId}::${row.docType}`) ?? []}
                         canManage={canManage}
+                        users={users}
                       />
                     </td>
                   </tr>

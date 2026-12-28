@@ -23,13 +23,17 @@ import {
   WORK_ORDER_STATUSES,
   WORK_ORDER_STATUS_LABELS,
   type EquipmentCategoryKey,
+  type QuadrantKey,
   type SeverityKey,
   type VesselTypeKey,
   type WorkOrderStatusKey,
 } from "@/lib/constants";
 import { daysUntil, formatDate, formatDateTime } from "@/lib/dates";
 import { formatHours, formatPeso, formatPesoCompact, toNumber } from "@/lib/format";
+import { getActiveUserOptions } from "@/lib/people";
+import { quadrantForPriority, resolvePriorityFor, suggestPriority, type PriorityPair } from "@/lib/priority";
 import { Pill, SeverityBadge, WorkOrderStatusBadge } from "@/components/shared/badges";
+import { PriorityBadges } from "@/components/shared/priority";
 import { EquipmentDialogButton, EquipmentRowActions, type EquipmentRow } from "./equipment-dialogs";
 import { MaintenanceClient, type EqFilterRow, type ExportBase, type WoFilterRow } from "./maintenance-client";
 import { NewWorkOrderButton, WorkOrderActions, type WorkOrderRow } from "./work-order-dialogs";
@@ -62,15 +66,18 @@ export default async function MaintenancePage({
   const rawSeverity = one(params.severity);
   const rawCategory = one(params.category);
   const rawQuery = one(params.q);
+  const focusId = one(params.focus);
 
-  const [vessels, workOrders, equipment] = await Promise.all([
+  const [vessels, users, workOrders, equipment] = await Promise.all([
     prisma.vessel.findMany({ select: { id: true, name: true, type: true }, orderBy: { name: "asc" } }),
+    getActiveUserOptions(),
     prisma.defectWorkOrder.findMany({
       include: {
         vessel: { select: { id: true, name: true } },
         equipment: { select: { id: true, name: true } },
         reportedBy: { select: { name: true } },
         approvedBy: { select: { name: true } },
+        assignedTo: { select: { id: true, name: true } },
       },
       orderBy: [{ createdAt: "desc" }],
     }),
@@ -131,6 +138,24 @@ export default async function MaintenancePage({
   const rowWos: WoFilterRow[] = workOrders.map((wo) => {
     const estimate = toNumber(wo.costEstimate);
     const highValue = estimate >= settings.approvalThreshold;
+    const priorityBase = {
+      daysUntilDue: null,
+      severity: wo.severity,
+      cost: estimate,
+      approvalThreshold: settings.approvalThreshold,
+    };
+    const prioritySuggested = suggestPriority(priorityBase);
+    const priorityResolved = resolvePriorityFor({
+      ...priorityBase,
+      urgencyOverride: wo.urgencyOverride,
+      importanceOverride: wo.importanceOverride,
+    });
+    const quadrant: QuadrantKey = quadrantForPriority({
+      ...priorityBase,
+      urgencyOverride: wo.urgencyOverride,
+      importanceOverride: wo.importanceOverride,
+    });
+    const suggested: PriorityPair = prioritySuggested;
     const row: WorkOrderRow = {
       id: wo.id,
       woNumber: wo.woNumber,
@@ -146,12 +171,19 @@ export default async function MaintenancePage({
       downtimeHours: toNumber(wo.downtimeHours),
       closureNotes: wo.closureNotes ?? "",
       approvalComment: wo.approvalComment ?? "",
+      assignedToId: wo.assignedToId ?? "",
+      assignedToName: wo.assignedTo?.name ?? null,
+      urgencyOverride: wo.urgencyOverride ?? "",
+      importanceOverride: wo.importanceOverride ?? "",
+      suggested,
     };
     return {
       id: wo.id,
       status: wo.status,
       severity: wo.severity,
       vesselId: wo.vesselId,
+      quadrant,
+      assignedToId: wo.assignedToId ?? "",
       search: [
         wo.woNumber,
         wo.description,
@@ -159,6 +191,7 @@ export default async function MaintenancePage({
         wo.vessel.name,
         wo.closureNotes ?? "",
         wo.approvalComment ?? "",
+        wo.assignedTo?.name ?? "",
       ]
         .join(" ")
         .toLowerCase(),
@@ -180,50 +213,65 @@ export default async function MaintenancePage({
         closureNotes: wo.closureNotes ?? "",
       },
       node: (
-        <tr key={wo.id} className="align-top transition-colors hover:bg-slate-50/60">
+        <tr
+          key={wo.id}
+          id={`wo-${wo.id}`}
+          className={`align-top transition-colors hover:bg-slate-50/60 ${wo.id === focusId ? "bg-teal-50/60 ring-1 ring-inset ring-teal-300" : ""}`}
+        >
           <td className="px-5 py-4 whitespace-nowrap">
             <div className="font-mono text-xs font-semibold text-slate-800">{wo.woNumber}</div>
             <div className="mt-1.5">
               <SeverityBadge severity={wo.severity} />
             </div>
-            <div className="mt-1.5 text-[11px] text-slate-400">Reported {formatDate(wo.createdAt)}</div>
+            <div className="mt-1.5 text-[.75rem] text-slate-400">Reported {formatDate(wo.createdAt)}</div>
           </td>
           <td className="px-4 py-4">
             <Link
               href={`/vessels/${wo.vessel.id}`}
-              className="text-[13px] font-medium text-slate-800 hover:text-teal-700 hover:underline"
+              className="text-[.875rem] font-medium text-slate-800 hover:text-teal-700 hover:underline"
             >
               {wo.vessel.name}
             </Link>
             <div className="mt-0.5 text-xs text-slate-500">{wo.equipment?.name ?? "General — vessel-level"}</div>
           </td>
           <td className="max-w-[360px] px-4 py-4">
-            <p className="text-[12.5px] leading-relaxed text-slate-700" title={wo.description}>
+            <p className="text-[.8438rem] leading-relaxed text-slate-700" title={wo.description}>
               {wo.description}
             </p>
             {wo.reportedBy ? (
-              <div className="mt-1.5 text-[11px] text-slate-400">Raised by {wo.reportedBy.name}</div>
+              <div className="mt-1.5 text-[.75rem] text-slate-400">Raised by {wo.reportedBy.name}</div>
             ) : null}
           </td>
           <td className="px-4 py-4 whitespace-nowrap">
-            <div className="text-[13px] font-semibold text-slate-900 tabular-nums">{formatPeso(estimate)}</div>
+            <PriorityBadges
+              urgency={priorityResolved.urgency}
+              importance={priorityResolved.importance}
+              urgencyOverridden={Boolean(wo.urgencyOverride)}
+              importanceOverridden={Boolean(wo.importanceOverride)}
+            />
+            <div className="mt-1.5 text-[.8125rem] text-slate-600">
+              {wo.assignedTo ? wo.assignedTo.name : <span className="text-slate-400">Unassigned</span>}
+            </div>
+          </td>
+          <td className="px-4 py-4 whitespace-nowrap">
+            <div className="text-[.875rem] font-semibold text-slate-900 tabular-nums">{formatPeso(estimate)}</div>
             {highValue && (wo.status === "PENDING_APPROVAL" || wo.status === "REPORTED") ? (
               <div className="mt-1">
                 <Pill tone="violet">High-value</Pill>
               </div>
             ) : null}
             {row.actualCost !== null ? (
-              <div className="mt-1 text-[11px] text-slate-500 tabular-nums">Actual {formatPeso(row.actualCost)}</div>
+              <div className="mt-1 text-[.75rem] text-slate-500 tabular-nums">Actual {formatPeso(row.actualCost)}</div>
             ) : null}
             {row.downtimeHours > 0 ? (
-              <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
+              <div className="mt-1 flex items-center gap-1 text-[.75rem] text-slate-500">
                 <Clock className="size-3" /> {formatHours(row.downtimeHours)} downtime
               </div>
             ) : null}
           </td>
           <td className="max-w-[260px] px-4 py-4">
             <WorkOrderStatusBadge status={wo.status} />
-            <div className="mt-1.5 text-[11.5px] leading-relaxed text-slate-500">
+            <div className="mt-1.5 text-[.7813rem] leading-relaxed text-slate-500">
               {wo.status === "REPORTED" ? (
                 <span>
                   {estimate > 0 ? "Estimate on file — ready to submit for approval." : "Needs a cost estimate before submission."}
@@ -252,7 +300,7 @@ export default async function MaintenancePage({
               ) : null}
               {wo.approvalComment ? (
                 <div
-                  className={`mt-1 rounded-md px-2 py-1 text-[11.5px] italic ${
+                  className={`mt-1 rounded-md px-2 py-1 text-[.7813rem] italic ${
                     wo.status === "REJECTED" ? "bg-red-50 text-red-700" : "bg-slate-50 text-slate-600"
                   }`}
                 >
@@ -260,7 +308,7 @@ export default async function MaintenancePage({
                 </div>
               ) : null}
               {wo.closureNotes ? (
-                <div className="mt-1 rounded-md bg-emerald-50/70 px-2 py-1 text-[11.5px] text-emerald-800">
+                <div className="mt-1 rounded-md bg-emerald-50/70 px-2 py-1 text-[.7813rem] text-emerald-800">
                   {wo.closureNotes}
                 </div>
               ) : null}
@@ -271,6 +319,7 @@ export default async function MaintenancePage({
               wo={row}
               vessels={vesselOptions}
               equipment={equipmentOptions}
+              users={users}
               canManage={canManageDefects}
               canApprove={canApprove}
               approvalThreshold={settings.approvalThreshold}
@@ -347,30 +396,30 @@ export default async function MaintenancePage({
       node: (
         <tr key={item.id} className="align-top transition-colors hover:bg-slate-50/60">
           <td className="max-w-[320px] px-5 py-3.5">
-            <div className="text-[13px] font-medium text-slate-800">{row.name}</div>
+            <div className="text-[.875rem] font-medium text-slate-800">{row.name}</div>
             {row.model ? <div className="mt-0.5 text-xs text-slate-500">{row.model}</div> : null}
             {row.serialNumber ? (
-              <div className="mt-0.5 font-mono text-[11px] text-slate-400">S/N {row.serialNumber}</div>
+              <div className="mt-0.5 font-mono text-[.75rem] text-slate-400">S/N {row.serialNumber}</div>
             ) : null}
             {row.notes ? (
-              <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-slate-500" title={row.notes}>
+              <p className="mt-1 line-clamp-2 text-[.7813rem] leading-relaxed text-slate-500" title={row.notes}>
                 {row.notes}
               </p>
             ) : null}
           </td>
           <td className="px-4 py-3.5">
-            <span className="inline-flex h-5 items-center rounded-md bg-slate-100 px-1.5 text-[11px] font-medium whitespace-nowrap text-slate-600">
+            <span className="inline-flex h-5 items-center rounded-md bg-slate-100 px-1.5 text-[.75rem] font-medium whitespace-nowrap text-slate-600">
               {EQUIPMENT_CATEGORY_LABELS[item.category as EquipmentCategoryKey] ?? item.category}
             </span>
           </td>
           <td className="px-4 py-3.5">
             <Link
               href={`/vessels/${item.vesselId}`}
-              className="text-[13px] font-medium whitespace-nowrap text-slate-700 hover:text-teal-700 hover:underline"
+              className="text-[.875rem] font-medium whitespace-nowrap text-slate-700 hover:text-teal-700 hover:underline"
             >
               {row.vesselName}
             </Link>
-            <div className="mt-0.5 text-[11px] text-slate-400">
+            <div className="mt-0.5 text-[.75rem] text-slate-400">
               {vesselMeta ? VESSEL_TYPE_LABELS[vesselMeta.type as VesselTypeKey] : ""}
             </div>
           </td>
@@ -381,7 +430,7 @@ export default async function MaintenancePage({
             {row.lastServiceDate ? (
               <>
                 <div className="text-slate-700 tabular-nums">{formatDate(row.lastServiceDate)}</div>
-                <div className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
+                <div className="mt-0.5 text-[.75rem] text-slate-400 tabular-nums">
                   {Math.abs(daysSinceService ?? 0)} days ago
                 </div>
               </>
@@ -415,12 +464,12 @@ export default async function MaintenancePage({
           className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-slate-300 hover:shadow-md"
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Pending approval</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Pending approval</span>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
               <Stamp className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {pendingWos.length}
           </div>
           <div className="mt-2 text-xs text-slate-500">
@@ -435,12 +484,12 @@ export default async function MaintenancePage({
           className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-slate-300 hover:shadow-md"
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">In progress</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">In progress</span>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
               <Wrench className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {inProgressCount}
           </div>
           <div className="mt-2 text-xs text-slate-500">Approved and being worked on</div>
@@ -451,12 +500,12 @@ export default async function MaintenancePage({
           className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-slate-300 hover:shadow-md"
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Reported</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Reported</span>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
               <FilePenLine className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {reportedCount}
           </div>
           <div className="mt-2 text-xs text-slate-500">Needs cost estimate / submission</div>
@@ -464,7 +513,7 @@ export default async function MaintenancePage({
 
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Open high / critical</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Open high / critical</span>
             <span
               className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
                 openUrgentCount > 0 ? "bg-red-50 text-red-600" : "bg-emerald-50 text-emerald-600"
@@ -473,7 +522,7 @@ export default async function MaintenancePage({
               {openUrgentCount > 0 ? <ShieldAlert className="size-4" /> : <CheckCircle2 className="size-4" />}
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {openUrgentCount}
           </div>
           <div className="mt-2 text-xs text-slate-500">Of {openCount} open work order(s) in total</div>
@@ -483,43 +532,43 @@ export default async function MaintenancePage({
       <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Equipment items</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Equipment items</span>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#0c2140] text-teal-300">
               <Settings2 className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {equipment.length}
           </div>
           <div className="mt-2 text-xs text-slate-500">Across {vessels.length} vessel(s)</div>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Propulsion &amp; power</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Propulsion &amp; power</span>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
               <Wrench className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {engineCount}
           </div>
           <div className="mt-2 text-xs text-slate-500">Main and auxiliary engines</div>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">Safety equipment</span>
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Safety equipment</span>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-600">
               <ClipboardList className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {safetyEquipmentCount}
           </div>
           <div className="mt-2 text-xs text-slate-500">Life-saving (LSA) and fire-fighting (FFE)</div>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">
+            <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">
               Not serviced in 180+ days
             </span>
             <span
@@ -530,7 +579,7 @@ export default async function MaintenancePage({
               <TriangleAlert className="size-4" />
             </span>
           </div>
-          <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
             {serviceDueCount}
           </div>
           <div className="mt-2 text-xs text-slate-500">Based on last service date, or never serviced</div>
@@ -542,6 +591,7 @@ export default async function MaintenancePage({
     <NewWorkOrderButton
       vessels={vesselOptions}
       equipment={equipmentOptions}
+      users={users}
       approvalThreshold={settings.approvalThreshold}
     />
   ) : null;
@@ -558,6 +608,8 @@ export default async function MaintenancePage({
         workOrders={rowWos}
         equipment={rowEquipment}
         vessels={vesselOptions}
+        users={users}
+        focusId={focusId}
         initial={{
           status: statusFilter,
           severity: severityFilter,
@@ -575,7 +627,7 @@ export default async function MaintenancePage({
         canApprove={canApprove}
       />
 
-      <p className="mt-2 text-[11px] text-slate-400">
+      <p className="mt-2 text-[.75rem] text-slate-400">
         Data as of {formatDateTime(new Date())} (Asia/Manila).
       </p>
     </div>

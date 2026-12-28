@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { AuditType, NcrStatus, Severity } from "@prisma/client";
+import type { AuditType, NcrStatus, PriorityLevel, Severity } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
@@ -18,6 +18,8 @@ import {
 import { formatDate, isValidDateOnly, parseDateOnly } from "@/lib/dates";
 import { nextNcrNumber } from "@/lib/numbering";
 import { removeStoredBytes, storeUpload } from "@/lib/storage";
+import { normalizePriorityOverride } from "@/lib/priority";
+import { notifyAssignment } from "@/lib/notifications";
 
 type ParsedNcr = {
   vesselId: string;
@@ -29,6 +31,8 @@ type ParsedNcr = {
   dueDate: Date;
   rootCause: string | null;
   correctiveAction: string | null;
+  urgencyOverride: PriorityLevel | null;
+  importanceOverride: PriorityLevel | null;
 };
 
 async function parseNcr(fd: FormData): Promise<ParsedNcr> {
@@ -65,6 +69,8 @@ async function parseNcr(fd: FormData): Promise<ParsedNcr> {
     dueDate: parseDateOnly(dueRaw),
     rootCause: fdOptionalString(fd, "rootCause"),
     correctiveAction: fdOptionalString(fd, "correctiveAction"),
+    urgencyOverride: normalizePriorityOverride(fdString(fd, "urgencyOverride")) as PriorityLevel | null,
+    importanceOverride: normalizePriorityOverride(fdString(fd, "importanceOverride")) as PriorityLevel | null,
   };
 }
 
@@ -85,6 +91,8 @@ export async function createNcrAction(fd: FormData): Promise<ActionResult<{ id: 
         dueDate: parsed.dueDate,
         rootCause: parsed.rootCause,
         correctiveAction: parsed.correctiveAction,
+        urgencyOverride: parsed.urgencyOverride,
+        importanceOverride: parsed.importanceOverride,
         status: "OPEN",
       },
     });
@@ -94,6 +102,15 @@ export async function createNcrAction(fd: FormData): Promise<ActionResult<{ id: 
       tableName: "audits_ncrs",
       recordId: created.id,
       summary: `${ncrNumber} raised on ${parsed.vesselName} (${AUDIT_TYPE_LABELS[parsed.auditType]}, ${SEVERITY_LABELS[parsed.severity]}): ${parsed.finding.slice(0, 90)}`,
+    });
+    await notifyAssignment({
+      assigneeId: parsed.assignedToId,
+      actorId: user.id,
+      entityType: "ncr",
+      entityId: created.id,
+      title: `NCR assigned: ${ncrNumber}`,
+      body: `${parsed.vesselName} · ${SEVERITY_LABELS[parsed.severity]} · due ${formatDate(parsed.dueDate)}`,
+      href: `/audits?focus=${created.id}`,
     });
     revalidatePath("/", "layout");
     return { message: `${ncrNumber} logged.`, data: { id: created.id } };
@@ -119,6 +136,8 @@ export async function updateNcrAction(fd: FormData): Promise<ActionResult<{ id: 
         dueDate: parsed.dueDate,
         rootCause: parsed.rootCause,
         correctiveAction: parsed.correctiveAction,
+        urgencyOverride: parsed.urgencyOverride,
+        importanceOverride: parsed.importanceOverride,
       },
     });
     await logAudit({
@@ -127,6 +146,16 @@ export async function updateNcrAction(fd: FormData): Promise<ActionResult<{ id: 
       tableName: "audits_ncrs",
       recordId: id,
       summary: `${existing.ncrNumber} updated (${SEVERITY_LABELS[parsed.severity]}, due ${formatDate(parsed.dueDate)})`,
+    });
+    await notifyAssignment({
+      assigneeId: parsed.assignedToId,
+      previousAssigneeId: existing.assignedToId,
+      actorId: user.id,
+      entityType: "ncr",
+      entityId: id,
+      title: `NCR assigned: ${existing.ncrNumber}`,
+      body: `${parsed.vesselName} · ${SEVERITY_LABELS[parsed.severity]} · due ${formatDate(parsed.dueDate)}`,
+      href: `/audits?focus=${id}`,
     });
     revalidatePath("/", "layout");
     return { message: `${existing.ncrNumber} updated.`, data: { id } };

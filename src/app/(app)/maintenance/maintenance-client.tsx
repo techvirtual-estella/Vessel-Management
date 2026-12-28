@@ -5,6 +5,8 @@ import { Search, Settings2, Wrench, X } from "lucide-react";
 import {
   EQUIPMENT_CATEGORIES,
   EQUIPMENT_CATEGORY_LABELS,
+  QUADRANTS,
+  QUADRANT_META,
   SEVERITIES,
   SEVERITY_LABELS,
   WORK_ORDER_STATUSES,
@@ -21,6 +23,8 @@ export type WoFilterRow = {
   status: string;
   severity: string;
   vesselId: string;
+  quadrant: string;
+  assignedToId: string;
   /** Lower-cased concatenation of every searchable field. */
   search: string;
   node: ReactNode;
@@ -56,6 +60,8 @@ export function MaintenanceClient({
   workOrders,
   equipment,
   vessels,
+  users,
+  focusId,
   initial,
   woExportBase,
   eqExportBase,
@@ -71,6 +77,8 @@ export function MaintenanceClient({
   workOrders: WoFilterRow[];
   equipment: EqFilterRow[];
   vessels: MaintenanceVesselOption[];
+  users: { id: string; name: string }[];
+  focusId: string;
   initial: { status: string; severity: string; vessel: string; category: string; q: string };
   woExportBase: ExportBase;
   eqExportBase: ExportBase;
@@ -87,6 +95,8 @@ export function MaintenanceClient({
   const [severity, setSeverity] = useState(initial.severity);
   const [vessel, setVessel] = useState(initial.vessel);
   const [category, setCategory] = useState(initial.category);
+  const [quadrant, setQuadrant] = useState("");
+  const [assignee, setAssignee] = useState("");
   const [query, setQuery] = useState(initial.q);
   const [debouncedQuery, setDebouncedQuery] = useState(initial.q);
 
@@ -95,9 +105,17 @@ export function MaintenanceClient({
     return () => window.clearTimeout(timer);
   }, [query]);
 
+  useEffect(() => {
+    if (tab !== "work-orders" || !focusId) return;
+    const el = document.getElementById(`wo-${focusId}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [tab, focusId]);
+
   const validStatus = (WORK_ORDER_STATUSES as readonly string[]).includes(status) ? status : "";
   const validSeverity = (SEVERITIES as readonly string[]).includes(severity) ? severity : "";
   const validCategory = (EQUIPMENT_CATEGORIES as readonly string[]).includes(category) ? category : "";
+  const validQuadrant = (QUADRANTS as readonly string[]).includes(quadrant) ? quadrant : "";
+  const validAssignee = users.some((u) => u.id === assignee) ? assignee : "";
   const woQuery = debouncedQuery.trim().toLowerCase();
   const eqQuery = debouncedQuery.trim().toLowerCase();
 
@@ -108,8 +126,10 @@ export function MaintenanceClient({
     () =>
       workOrders
         .filter((wo) => (validStatus ? wo.status === validStatus : true))
-        .filter((wo) => (validSeverity ? wo.severity === validSeverity : true)),
-    [workOrders, validStatus, validSeverity],
+        .filter((wo) => (validSeverity ? wo.severity === validSeverity : true))
+        .filter((wo) => (validQuadrant ? wo.quadrant === validQuadrant : true))
+        .filter((wo) => (validAssignee ? wo.assignedToId === validAssignee : true)),
+    [workOrders, validStatus, validSeverity, validQuadrant, validAssignee],
   );
 
   const categoryScopedEquipment = useMemo(
@@ -150,12 +170,16 @@ export function MaintenanceClient({
     [categoryScopedEquipment, effectiveVessel, eqQuery],
   );
 
-  const hasWoFilters = Boolean(validStatus || validSeverity || effectiveVessel || query.trim());
+  const hasWoFilters = Boolean(
+    validStatus || validSeverity || validQuadrant || validAssignee || effectiveVessel || query.trim(),
+  );
   const hasEqFilters = Boolean(validCategory || effectiveVessel || query.trim());
 
   function clearWoFilters() {
     setStatus("");
     setSeverity("");
+    setQuadrant("");
+    setAssignee("");
     setVessel("");
     setQuery("");
     setDebouncedQuery("");
@@ -264,6 +288,32 @@ export function MaintenanceClient({
               ))}
             </SelectNative>
             <SelectNative
+              value={validQuadrant}
+              onChange={(event) => setQuadrant(event.target.value)}
+              aria-label="Filter by priority quadrant"
+              wrapperClassName="w-[150px]"
+            >
+              <option value="">All priorities</option>
+              {QUADRANTS.map((q) => (
+                <option key={q} value={q}>
+                  {QUADRANT_META[q].label}
+                </option>
+              ))}
+            </SelectNative>
+            <SelectNative
+              value={validAssignee}
+              onChange={(event) => setAssignee(event.target.value)}
+              aria-label="Filter by assigned owner"
+              wrapperClassName="w-[150px]"
+            >
+              <option value="">All owners</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </SelectNative>
+            <SelectNative
               value={effectiveVessel}
               onChange={(event) => setVessel(event.target.value)}
               aria-label="Filter by vessel"
@@ -285,7 +335,7 @@ export function MaintenanceClient({
                 <X className="size-3.5" /> Clear
               </button>
             ) : null}
-            <span className="ml-auto text-[11px] text-slate-400">Filters apply instantly</span>
+            <span className="ml-auto text-[.75rem] text-slate-400">Filters apply instantly</span>
           </div>
 
           {filteredWos.length === 0 ? (
@@ -317,12 +367,13 @@ export function MaintenanceClient({
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1120px] text-sm">
+              <table className="w-full min-w-[1240px] text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                     <th className="px-5 py-3">WO # / Severity</th>
                     <th className="px-4 py-3">Vessel / Asset</th>
                     <th className="px-4 py-3">Defect description</th>
+                    <th className="px-4 py-3">Priority / Owner</th>
                     <th className="px-4 py-3">Cost &amp; downtime</th>
                     <th className="px-4 py-3">Status &amp; approval trail</th>
                     <th className="px-5 py-3 text-right">Actions</th>
@@ -396,7 +447,7 @@ export function MaintenanceClient({
                 <X className="size-3.5" /> Clear
               </button>
             ) : null}
-            <span className="ml-auto text-[11px] text-slate-400">Filters apply instantly</span>
+            <span className="ml-auto text-[.75rem] text-slate-400">Filters apply instantly</span>
           </div>
 
           {filteredEquipment.length === 0 ? (
@@ -430,7 +481,7 @@ export function MaintenanceClient({
             <div className="overflow-x-auto">
               <table className="w-full min-w-[980px] text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                     <th className="px-5 py-3">Equipment</th>
                     <th className="px-4 py-3">Category</th>
                     <th className="px-4 py-3">Vessel</th>

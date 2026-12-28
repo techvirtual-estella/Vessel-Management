@@ -48,7 +48,7 @@ export default async function LoginPage() {
           </div>
           <div>
             <div className="text-lg font-semibold tracking-tight">VesselPortal</div>
-            <div className="text-[11px] font-medium tracking-[0.18em] text-sky-200/60 uppercase">
+            <div className="text-[.75rem] font-medium tracking-[0.18em] text-sky-200/60 uppercase">
               Executive Vessel Management
             </div>
           </div>
@@ -64,7 +64,7 @@ export default async function LoginPage() {
             <br />
             one command view.
           </h1>
-          <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-sky-100/70">
+          <p className="mt-5 max-w-lg text-[1.0625rem] leading-relaxed text-sky-100/70">
             Shore-side management for certificates, maintenance, safety audits and operating cost — built so
             executives see exceptions before they become incidents.
           </p>

@@ -206,8 +206,8 @@ export default async function DrydockHistoryPage({
   };
 
   const kpiCard = "rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
-  const kpiLabel = "text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase";
-  const kpiValue = "mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums";
+  const kpiLabel = "text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase";
+  const kpiValue = "mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums";
   const kpiSub = "mt-2 text-xs leading-relaxed text-slate-500";
 
   return (
@@ -219,7 +219,7 @@ export default async function DrydockHistoryPage({
           <>
             <Link
               href="/drydock"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[.875rem] font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
             >
               <ArrowLeft className="size-4" /> Drydock
             </Link>
@@ -251,7 +251,7 @@ export default async function DrydockHistoryPage({
           </SelectNative>
           <button
             type="submit"
-            className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#14315c]"
+            className="inline-flex h-9 items-center rounded-lg bg-[#0c2140] px-3 text-[.875rem] font-medium text-white transition-colors hover:bg-[#14315c]"
           >
             Apply
           </button>
@@ -349,7 +349,7 @@ export default async function DrydockHistoryPage({
               releasedJobs.length === 0 ? (
                 <Link
                   href="/drydock"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0c2140] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#14315c]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0c2140] px-3 text-[.875rem] font-medium text-white transition-colors hover:bg-[#14315c]"
                 >
                   <ArrowLeft className="size-4" /> Open Drydock
                 </Link>
@@ -483,10 +483,10 @@ export default async function DrydockHistoryPage({
                             <DrydockStatusBadge status={job.status} />
                             <PlanStatusBadge status={job.planStatus} />
                             {job.revisionCount > 0 ? (
-                              <span className="text-[11px] text-slate-400">Revision {job.revisionCount}</span>
+                              <span className="text-[.75rem] text-slate-400">Revision {job.revisionCount}</span>
                             ) : null}
                           </div>
-                          <div className="mt-1 text-[13px] font-medium text-slate-800">{job.yard}</div>
+                          <div className="mt-1 text-[.875rem] font-medium text-slate-800">{job.yard}</div>
                           <div className="mt-0.5 text-xs text-slate-500">
                             Planned {formatDate(job.plannedStartDate)} → {formatDate(job.plannedEndDate)}
                             {job.actualStartDate ? (
@@ -497,7 +497,7 @@ export default async function DrydockHistoryPage({
                               </>
                             ) : null}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[.75rem] text-slate-500">
                             <History className="size-3.5 shrink-0 text-emerald-600" />
                             <span>
                               Released{" "}
@@ -519,7 +519,7 @@ export default async function DrydockHistoryPage({
                             <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-slate-600">{job.scope}</p>
                           ) : null}
                           {job.notes ? (
-                            <p className="mt-1 max-w-3xl text-[11.5px] leading-relaxed text-slate-500">
+                            <p className="mt-1 max-w-3xl text-[.7813rem] leading-relaxed text-slate-500">
                               <span className="font-medium text-slate-600">Notes:</span> {job.notes}
                             </p>
                           ) : null}
@@ -538,7 +538,7 @@ export default async function DrydockHistoryPage({
                           {variance !== null ? (
                             <div
                               className={cn(
-                                "mt-0.5 text-[11px] tabular-nums",
+                                "mt-0.5 text-[.75rem] tabular-nums",
                                 variance > 0 ? "text-rose-600" : "text-emerald-600",
                               )}
                             >
@@ -552,7 +552,7 @@ export default async function DrydockHistoryPage({
                       <div className="mt-3 overflow-x-auto">
                         <table className="w-full min-w-[1220px] text-sm">
                           <thead>
-                            <tr className="border-b border-slate-200 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                            <tr className="border-b border-slate-200 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                               <th className="py-2 pr-3">#</th>
                               <th className="px-3 py-2">Job</th>
                               <th className="px-3 py-2">Contractor</th>
@@ -594,22 +594,22 @@ export default async function DrydockHistoryPage({
                                       {o.sequence}
                                     </td>
                                     <td className="px-3 py-2.5">
-                                      <div className="text-[13px] font-medium text-slate-800">{o.name}</div>
+                                      <div className="text-[.875rem] font-medium text-slate-800">{o.name}</div>
                                       {o.notes ? (
                                         <p
-                                          className="mt-0.5 line-clamp-2 max-w-[280px] text-[11px] leading-relaxed text-slate-400"
+                                          className="mt-0.5 line-clamp-2 max-w-[280px] text-[.75rem] leading-relaxed text-slate-400"
                                           title={o.notes}
                                         >
                                           Notes: {o.notes}
                                         </p>
                                       ) : null}
                                     </td>
-                                    <td className="px-3 py-2.5 text-[13px] whitespace-nowrap text-slate-700">
+                                    <td className="px-3 py-2.5 text-[.875rem] whitespace-nowrap text-slate-700">
                                       {o.contractor ? o.contractor : <span className="text-slate-300">—</span>}
                                     </td>
                                     <td
                                       className={cn(
-                                        "px-3 py-2.5 text-[13px] whitespace-nowrap tabular-nums",
+                                        "px-3 py-2.5 text-[.875rem] whitespace-nowrap tabular-nums",
                                         oInherited ? "text-slate-400" : "text-slate-700",
                                       )}
                                     >
@@ -617,32 +617,32 @@ export default async function DrydockHistoryPage({
                                     </td>
                                     <td
                                       className={cn(
-                                        "px-3 py-2.5 text-[13px] whitespace-nowrap tabular-nums",
+                                        "px-3 py-2.5 text-[.875rem] whitespace-nowrap tabular-nums",
                                         oInherited ? "text-slate-400" : "text-slate-700",
                                       )}
                                     >
                                       {formatDate(oEndIso)}
                                     </td>
-                                    <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                    <td className="px-3 py-2.5 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
                                       {oWorkingDays !== null ? oWorkingDays : "—"}
                                     </td>
-                                    <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                    <td className="px-3 py-2.5 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
                                       {o.daysSpent !== null ? (
                                         o.daysSpent
                                       ) : (
                                         <span className="text-slate-300">—</span>
                                       )}
                                     </td>
-                                    <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                    <td className="px-3 py-2.5 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
                                       {o.percentDone}%
                                     </td>
                                     <td className="px-3 py-2.5 whitespace-nowrap">
                                       <JobOrderStatusBadge status={o.status} />
                                     </td>
-                                    <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                                    <td className="px-3 py-2.5 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
                                       {formatPeso(o.estimatedCost)}
                                     </td>
-                                    <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-900 tabular-nums">
+                                    <td className="px-3 py-2.5 text-right text-[.875rem] whitespace-nowrap text-slate-900 tabular-nums">
                                       {oAct !== null ? (
                                         <span className="font-semibold">{formatPeso(oAct)}</span>
                                       ) : (
@@ -671,14 +671,14 @@ export default async function DrydockHistoryPage({
                               <td colSpan={6} className="py-2.5 pr-3 text-xs font-semibold text-slate-600">
                                 Job total — {job.jobOrders.length} job order{job.jobOrders.length === 1 ? "" : "s"}
                               </td>
-                              <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                              <td className="px-3 py-2.5 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
                                 {orderDaysTotal !== null ? (
                                   orderDaysTotal
                                 ) : (
                                   <span className="text-slate-300">—</span>
                                 )}
                               </td>
-                              <td className="px-3 py-2.5 text-right text-[13px] whitespace-nowrap text-slate-700 tabular-nums">
+                              <td className="px-3 py-2.5 text-right text-[.875rem] whitespace-nowrap text-slate-700 tabular-nums">
                                 {orderAvgPct !== null ? (
                                   `${orderAvgPct}%`
                                 ) : (
@@ -686,10 +686,10 @@ export default async function DrydockHistoryPage({
                                 )}
                               </td>
                               <td className="px-3 py-2.5" />
-                              <td className="px-3 py-2.5 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                              <td className="px-3 py-2.5 text-right text-[.875rem] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                                 {formatPeso(est)}
                               </td>
-                              <td className="px-3 py-2.5 text-right text-[13px] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
+                              <td className="px-3 py-2.5 text-right text-[.875rem] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
                                 {act !== null ? formatPeso(act) : "—"}
                               </td>
                               <td
@@ -717,7 +717,7 @@ export default async function DrydockHistoryPage({
         })
       )}
 
-      <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-400">
+      <p className="mt-3 flex items-start gap-1.5 text-[.75rem] leading-relaxed text-slate-400">
         <Clock className="mt-0.5 size-3.5 shrink-0" /> Drydock History is a read-only archive of jobs released from the
         active Drydock view. Released jobs keep their full job-order breakdown and costs; corrections are recorded in
         the audit log. Data as of {formatDateTime(new Date())} (Asia/Manila).

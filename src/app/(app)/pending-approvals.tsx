@@ -72,7 +72,7 @@ export function PendingApprovals({
     return (
       <div className="flex flex-col items-center rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-4 py-7 text-center">
         <CheckCircle2 className="mb-2 size-6 text-emerald-500" />
-        <div className="text-[13px] font-medium text-slate-700">No work orders awaiting approval</div>
+        <div className="text-[.875rem] font-medium text-slate-700">No work orders awaiting approval</div>
         <div className="mt-0.5 text-xs text-muted-foreground">Requests submitted by the technical team appear here.</div>
       </div>
     );
@@ -89,19 +89,19 @@ export function PendingApprovals({
               className="rounded-lg border border-slate-200 bg-white p-3 transition-colors hover:border-slate-300"
             >
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-mono text-[12px] font-semibold text-slate-800">{item.woNumber}</span>
+                <span className="font-mono text-[.8125rem] font-semibold text-slate-800">{item.woNumber}</span>
                 <SeverityBadge severity={item.severity} />
                 {item.highValue ? <Pill tone="violet">High-value</Pill> : null}
-                <span className="ml-auto text-[13px] font-semibold text-slate-900 tabular-nums">
+                <span className="ml-auto text-[.875rem] font-semibold text-slate-900 tabular-nums">
                   {formatPeso(item.costEstimate)}
                 </span>
               </div>
-              <div className="mt-1 text-[11.5px] font-medium text-slate-500">
+              <div className="mt-1 text-[.7813rem] font-medium text-slate-500">
                 {item.vesselName}
                 {item.equipmentName ? ` · ${item.equipmentName}` : ""}
                 {item.downtimeHours > 0 ? ` · ${formatHours(item.downtimeHours)} downtime` : ""}
               </div>
-              <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-relaxed text-slate-700">{item.description}</p>
+              <p className="mt-1.5 line-clamp-2 text-[.8438rem] leading-relaxed text-slate-700">{item.description}</p>
 
               {canApprove ? (
                 <div className="mt-2.5 flex items-center gap-1.5">
@@ -130,11 +130,11 @@ export function PendingApprovals({
                     Reject
                   </Button>
                   {item.submittedLabel ? (
-                    <span className="ml-auto text-[11px] text-slate-400">Submitted {item.submittedLabel}</span>
+                    <span className="ml-auto text-[.75rem] text-slate-400">Submitted {item.submittedLabel}</span>
                   ) : null}
                 </div>
               ) : (
-                <div className="mt-2 text-[11px] text-slate-400">
+                <div className="mt-2 text-[.75rem] text-slate-400">
                   Awaiting approval{item.submittedLabel ? ` · submitted ${item.submittedLabel}` : ""} ·{" "}
                   <Link href="/maintenance?status=PENDING_APPROVAL" className="font-medium text-teal-700 hover:underline">
                     view in Maintenance
@@ -171,7 +171,7 @@ export function PendingApprovals({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
-            <label htmlFor="reject-comment" className="block text-[12.5px] font-medium text-slate-700">
+            <label htmlFor="reject-comment" className="block text-[.8438rem] font-medium text-slate-700">
               Reason for rejection <span className="text-red-500">*</span>
             </label>
             <Textarea

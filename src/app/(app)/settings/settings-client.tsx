@@ -10,11 +10,12 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Send,
   UserRound,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { runDigestNowAction, updateSettingsAction } from "@/actions/settings";
+import { runDigestNowAction, sendTestEmailAction, updateSettingsAction } from "@/actions/settings";
 import {
   cancelRoleChangeRequestAction,
   changeOwnPasswordAction,
@@ -103,7 +104,7 @@ export function SettingsForm({
           label="Digest recipients"
           htmlFor="setting-recipients"
           required
-          hint="Comma-separated email addresses printed in the digest header. While hosted locally, email is logged to file only — nothing is sent."
+          hint="Comma-separated email addresses that receive the full daily digest. When SMTP is not configured the digest is logged to file only; each responsible user also gets a separate summary for their assigned items."
           className="sm:col-span-2"
         >
           <Textarea
@@ -136,6 +137,54 @@ export function RunDigestButton() {
       {busy ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
       Run digest now
     </Button>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* SMTP test email                                                            */
+/* -------------------------------------------------------------------------- */
+
+export function TestEmailForm({
+  configured,
+  defaultRecipient,
+}: {
+  configured: boolean;
+  defaultRecipient: string;
+}) {
+  const { busy, run } = useAction();
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!configured) return;
+    const fd = new FormData(event.currentTarget);
+    await run(() => sendTestEmailAction(fd));
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5">
+      <div className="flex flex-wrap items-end gap-2.5">
+        <Field label="Send a test email to" htmlFor="smtp-test-to" className="min-w-52 flex-1">
+          <Input
+            id="smtp-test-to"
+            name="to"
+            type="email"
+            defaultValue={defaultRecipient}
+            disabled={!configured}
+            required
+            placeholder="you@company.com"
+          />
+        </Field>
+        <Button type="submit" variant="outline" disabled={!configured || busy} title={configured ? "Send test email" : "Email not configured"}>
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+          Send test email
+        </Button>
+      </div>
+      <p className="mt-2 text-[.75rem] text-slate-500">
+        {configured
+          ? "Sends a one-off SMTP test message from the portal and records it in the audit log."
+          : "Email not configured — the test email button is disabled until SMTP_HOST, MAIL_FROM and credentials are set."}
+      </p>
+    </form>
   );
 }
 
@@ -555,17 +604,17 @@ export function CopyBlock({ code, label }: { code: string; label?: string }) {
   return (
     <div className="group relative overflow-hidden rounded-lg border border-slate-800 bg-[#0b1a30]">
       <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-1.5">
-        <span className="font-mono text-[10.5px] tracking-wide text-slate-400 uppercase">{label ?? "PowerShell"}</span>
+        <span className="font-mono text-[.7188rem] tracking-wide text-slate-400 uppercase">{label ?? "PowerShell"}</span>
         <button
           type="button"
           onClick={copy}
-          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[.75rem] font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
         >
           {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre className="vp-scrollbar-thin overflow-x-auto px-3 py-2.5 font-mono text-[11.5px] leading-relaxed text-slate-100">
+      <pre className="vp-scrollbar-thin overflow-x-auto px-3 py-2.5 font-mono text-[.7813rem] leading-relaxed text-slate-100">
         {code}
       </pre>
     </div>

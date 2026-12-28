@@ -162,12 +162,12 @@ export default async function VesselsPage() {
         {stats.map((s) => (
           <div key={s.label} className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
             <div className="flex items-start justify-between gap-2">
-              <span className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">{s.label}</span>
+              <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">{s.label}</span>
               <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${s.tone}`}>
                 <s.icon className="size-4" />
               </span>
             </div>
-            <div className="mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
+            <div className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight text-slate-900 tabular-nums">
               {s.value}
             </div>
             <div className="mt-2 text-xs text-slate-500">{s.sub}</div>
@@ -193,7 +193,7 @@ export default async function VesselsPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[.75rem] font-semibold tracking-[0.06em] whitespace-nowrap text-slate-500 uppercase">
                   <th className="px-5 py-3">Vessel</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Certificate health</th>

@@ -10,7 +10,7 @@ export default function NotFound() {
         <div className="mx-auto flex size-12 items-center justify-center rounded-xl bg-[#0c2140] text-teal-300">
           <Compass className="size-6" />
         </div>
-        <p className="mt-5 text-[11px] font-semibold tracking-[0.12em] text-teal-700 uppercase">Error 404</p>
+        <p className="mt-5 text-[.75rem] font-semibold tracking-[0.12em] text-teal-700 uppercase">Error 404</p>
         <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900">This page is not on the chart</h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-500">
           The page or record you are looking for does not exist, or it may have been archived or removed.
@@ -29,7 +29,7 @@ export default function NotFound() {
             Vessel register
           </Link>
         </div>
-        <p className="mt-6 text-[11px] text-slate-400">Vessel Management Portal · shore-side fleet operations</p>
+        <p className="mt-6 text-[.75rem] text-slate-400">Vessel Management Portal · shore-side fleet operations</p>
       </div>
     </div>
   );

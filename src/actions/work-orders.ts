@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { Severity, WorkOrderStatus } from "@prisma/client";
+import type { PriorityLevel, Severity, WorkOrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
@@ -10,6 +10,8 @@ import { fdNumber, fdOptionalString, fdString, isOneOf } from "@/lib/form";
 import { SEVERITIES, SEVERITY_LABELS } from "@/lib/constants";
 import { formatPeso } from "@/lib/format";
 import { nextWorkOrderNumber } from "@/lib/numbering";
+import { normalizePriorityOverride } from "@/lib/priority";
+import { notifyAssignment } from "@/lib/notifications";
 
 type ParsedWorkOrder = {
   vesselId: string;
@@ -19,6 +21,9 @@ type ParsedWorkOrder = {
   description: string;
   costEstimate: number;
   downtimeHours: number;
+  assignedToId: string | null;
+  urgencyOverride: PriorityLevel | null;
+  importanceOverride: PriorityLevel | null;
 };
 
 async function parseWorkOrder(fd: FormData): Promise<ParsedWorkOrder> {
@@ -45,6 +50,12 @@ async function parseWorkOrder(fd: FormData): Promise<ParsedWorkOrder> {
   const downtimeHours = fdNumber(fd, "downtimeHours") ?? 0;
   if (downtimeHours < 0) throw new ActionError("Downtime hours cannot be negative.");
 
+  const assignedToId = fdOptionalString(fd, "assignedToId");
+  if (assignedToId) {
+    const assignee = await prisma.user.findUnique({ where: { id: assignedToId }, select: { id: true } });
+    if (!assignee) throw new ActionError("The selected assignee no longer exists.");
+  }
+
   return {
     vesselId,
     vesselName: vessel.name,
@@ -53,6 +64,9 @@ async function parseWorkOrder(fd: FormData): Promise<ParsedWorkOrder> {
     description,
     costEstimate: Math.round(costEstimate * 100) / 100,
     downtimeHours,
+    assignedToId,
+    urgencyOverride: normalizePriorityOverride(fdString(fd, "urgencyOverride")) as PriorityLevel | null,
+    importanceOverride: normalizePriorityOverride(fdString(fd, "importanceOverride")) as PriorityLevel | null,
   };
 }
 
@@ -71,6 +85,9 @@ export async function createWorkOrderAction(fd: FormData): Promise<ActionResult<
         description: parsed.description,
         costEstimate: parsed.costEstimate,
         downtimeHours: parsed.downtimeHours,
+        assignedToId: parsed.assignedToId,
+        urgencyOverride: parsed.urgencyOverride,
+        importanceOverride: parsed.importanceOverride,
         status: "REPORTED",
         reportedById: user.id,
       },
@@ -81,6 +98,15 @@ export async function createWorkOrderAction(fd: FormData): Promise<ActionResult<
       tableName: "defects_work_orders",
       recordId: created.id,
       summary: `${woNumber} reported on ${parsed.vesselName} (${SEVERITY_LABELS[parsed.severity]}): ${parsed.description.slice(0, 90)}`,
+    });
+    await notifyAssignment({
+      assigneeId: parsed.assignedToId,
+      actorId: user.id,
+      entityType: "work_order",
+      entityId: created.id,
+      title: `Work order assigned: ${woNumber}`,
+      body: `${parsed.vesselName} · ${SEVERITY_LABELS[parsed.severity]} · estimate ${formatPeso(parsed.costEstimate)}`,
+      href: `/maintenance?focus=${created.id}`,
     });
     revalidatePath("/", "layout");
     return { message: `${woNumber} logged.`, data: { id: created.id } };
@@ -107,6 +133,9 @@ export async function updateWorkOrderAction(fd: FormData): Promise<ActionResult<
         description: parsed.description,
         costEstimate: parsed.costEstimate,
         downtimeHours: parsed.downtimeHours,
+        assignedToId: parsed.assignedToId,
+        urgencyOverride: parsed.urgencyOverride,
+        importanceOverride: parsed.importanceOverride,
       },
     });
     await logAudit({
@@ -115,6 +144,16 @@ export async function updateWorkOrderAction(fd: FormData): Promise<ActionResult<
       tableName: "defects_work_orders",
       recordId: id,
       summary: `${existing.woNumber} updated (estimate ${formatPeso(parsed.costEstimate)}, ${SEVERITY_LABELS[parsed.severity]})`,
+    });
+    await notifyAssignment({
+      assigneeId: parsed.assignedToId,
+      previousAssigneeId: existing.assignedToId,
+      actorId: user.id,
+      entityType: "work_order",
+      entityId: id,
+      title: `Work order assigned: ${existing.woNumber}`,
+      body: `${parsed.vesselName} · ${SEVERITY_LABELS[parsed.severity]} · estimate ${formatPeso(parsed.costEstimate)}`,
+      href: `/maintenance?focus=${id}`,
     });
     revalidatePath("/", "layout");
     return { message: `${existing.woNumber} updated.`, data: { id } };
