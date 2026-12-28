@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   KeyRound,
+  Link2,
   Loader2,
   Pencil,
   Plus,
@@ -21,6 +22,7 @@ import {
   changeOwnPasswordAction,
   createUserAction,
   decideRoleChangeAction,
+  generatePasswordResetLinkAction,
   requestRoleChangeAction,
   updateOwnProfileAction,
   updateUserAction,
@@ -40,6 +42,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, TEXT_SIZES } from "@/lib/constants";
+import { formatDateTime } from "@/lib/dates";
 
 /* -------------------------------------------------------------------------- */
 /* Portal settings form                                                       */
@@ -379,6 +382,115 @@ export function UserDialogButton({
 }
 
 /* -------------------------------------------------------------------------- */
+/* Admin-generated password reset link                                        */
+/* -------------------------------------------------------------------------- */
+
+export function ResetLinkButton({
+  userId,
+  userName,
+  active,
+}: {
+  userId: string;
+  userName: string;
+  active: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const { busy, run } = useAction();
+
+  async function generate() {
+    const fd = new FormData();
+    fd.set("id", userId);
+    const result = await run(() => generatePasswordResetLinkAction(fd), {
+      silent: true,
+      onSuccess: (r) => {
+        if (r.data) {
+          setLink(r.data);
+          setOpen(true);
+        }
+      },
+    });
+    if (result?.ok) toast.success("One-time reset link generated.");
+  }
+
+  async function copy() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link.url);
+      setCopied(true);
+      toast.success("Reset link copied.");
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      toast.error("Could not copy — select the link and copy it manually.");
+    }
+  }
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={generate}
+        disabled={busy || !active}
+        title={active ? `Generate a one-time password reset link for ${userName}` : "Reactivate the user first"}
+      >
+        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Link2 className="size-3.5" />}
+        Reset link
+      </Button>
+
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) {
+            setLink(null);
+            setCopied(false);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Password reset link for {userName}</DialogTitle>
+            <DialogDescription>
+              This is a single-use link valid for 60 minutes. Copy it now and share it with the user through a secure
+              channel — the full link is shown only once.
+            </DialogDescription>
+          </DialogHeader>
+          {link ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Input
+                  readOnly
+                  value={link.url}
+                  aria-label="Password reset link"
+                  className="font-mono text-xs"
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+                <Button type="button" variant="outline" onClick={copy}>
+                  {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Expires {formatDateTime(link.expiresAt)}. Generating a newer link or the user requesting another reset
+                invalidates this one.
+              </p>
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" onClick={() => setOpen(false)}>
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* My profile (name, email, job title, department, text size)                 */
 /* -------------------------------------------------------------------------- */
 
@@ -396,6 +508,8 @@ export function ProfileForm({
   textSize: string;
 }) {
   const { busy, run } = useAction();
+  const [emailValue, setEmailValue] = useState(email);
+  const emailChanged = emailValue.trim().toLowerCase() !== email.trim().toLowerCase();
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -409,9 +523,39 @@ export function ProfileForm({
         <Field label="Full name" htmlFor="profile-name" required>
           <Input id="profile-name" name="name" defaultValue={name} required minLength={2} maxLength={120} />
         </Field>
-        <Field label="Email address" htmlFor="profile-email" required hint="Used to sign in to the portal.">
-          <Input id="profile-email" name="email" type="email" defaultValue={email} required maxLength={160} />
+        <Field
+          label="Sign-in email address"
+          htmlFor="profile-email"
+          required
+          hint="Used to sign in to the portal. Changing it requires your current password."
+        >
+          <Input
+            id="profile-email"
+            name="email"
+            type="email"
+            value={emailValue}
+            onChange={(event) => setEmailValue(event.target.value)}
+            required
+            maxLength={160}
+          />
         </Field>
+        {emailChanged ? (
+          <Field
+            label="Current password"
+            htmlFor="profile-current-password"
+            required
+            hint="Required to confirm the sign-in email change. When SMTP is configured, security notices are emailed to both the old and new address."
+            className="sm:col-span-2"
+          >
+            <Input
+              id="profile-current-password"
+              name="currentPassword"
+              type="password"
+              required
+              autoComplete="current-password"
+            />
+          </Field>
+        ) : null}
         <Field label="Job title" htmlFor="profile-job-title">
           <Input
             id="profile-job-title"

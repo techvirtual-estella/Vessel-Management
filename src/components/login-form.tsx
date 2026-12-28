@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { CircleAlert, Eye, EyeOff, Loader2, Lock, LogIn, Mail } from "lucide-react";
 import { loginAction, type LoginState } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
@@ -84,6 +85,15 @@ export function LoginForm({
               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
+        </div>
+
+        <div className="flex justify-end">
+          <Link
+            href="/forgot-password"
+            className="text-[.8125rem] font-medium text-teal-700 underline-offset-2 hover:underline"
+          >
+            Forgot email or password?
+          </Link>
         </div>
 
         <Button type="submit" size="lg" className="mt-2 h-10 w-full" disabled={pending}>

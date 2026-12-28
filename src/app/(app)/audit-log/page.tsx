@@ -94,7 +94,11 @@ const ACTION_LABELS: Record<string, string> = {
   TASK_AUTO_CLOSED: "Renewal task auto-closed",
   USER_CREATED: "User created",
   USER_UPDATED: "User updated",
+  PROFILE_UPDATED: "Profile updated",
   PASSWORD_CHANGED: "Password changed",
+  PASSWORD_RESET_REQUESTED: "Password reset email requested",
+  PASSWORD_RESET_LINK_GENERATED: "Password reset link generated",
+  PASSWORD_RESET: "Password reset completed",
   SETTINGS_UPDATED: "Settings updated",
   DIGEST_RUN: "Expiry digest run",
 };
@@ -117,7 +121,13 @@ function actionTone(action: string): Tone {
   if (action.includes("CREATED") || action.includes("LOGGED") || action.includes("UPLOAD") || action.includes("IMPORT")) {
     return "teal";
   }
-  if (action.startsWith("USER_") || action === "PASSWORD_CHANGED" || action.startsWith("SETTINGS") || action.startsWith("DIGEST")) {
+  if (
+    action.startsWith("USER_") ||
+    action === "PROFILE_UPDATED" ||
+    action.startsWith("PASSWORD_") ||
+    action.startsWith("SETTINGS") ||
+    action.startsWith("DIGEST")
+  ) {
     return "violet";
   }
   return "blue";

@@ -182,6 +182,8 @@ const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
     steps: [
       "Open Settings → Users & roles and choose Add user; share the initial password securely.",
       "Edit a user to change role, department, active status or reset the password.",
+      "Choose Reset link on an active user to generate a single-use, 60-minute password recovery link; copy it and share it securely. This works even before SMTP email delivery is configured.",
+      "Users can also change their own sign-in email and password under Settings → Account & security (changing email requires the current password).",
       "You cannot deactivate or change the role of your own account; at least one active System Admin must remain.",
       "Every change is written to the audit log.",
     ],
@@ -196,6 +198,7 @@ const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
       "Set expiry alert marks as comma-separated days (default 90, 60, 30, 7).",
       "Run or review the daily expiry digest under Daily expiry digest; it is locked to one generated digest per portal day.",
       "The digest creates in-app notifications for assigned/overdue items and emails digest recipients plus each responsible owner (when SMTP is configured in .env; otherwise log-only and Settings shows Email not configured).",
+      "When SMTP is configured, the login page's Forgot email or password? link can email a single-use 60-minute password reset link; before SMTP is configured, generate a one-time link under Users & roles instead.",
       "Changes take effect immediately everywhere and are recorded in the audit log.",
     ],
   },
@@ -301,7 +304,7 @@ export default async function GuidePage() {
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                 {approver
                   ? "Executives and System Admins review role-change requests in Settings. Ask a System Admin to update your own role."
-                  : "Open Settings → My profile to request a role change. An Executive or System Admin approves or rejects it in Settings."}
+                  : "Open Settings → Account & security to request a role change. An Executive or System Admin approves or rejects it in Settings."}
               </p>
             </div>
           </div>
@@ -310,10 +313,25 @@ export default async function GuidePage() {
             <div>
               <div className="text-[.875rem] font-medium text-slate-800">Reading size</div>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-                The portal uses larger, rem-based text so it stays readable. Choose Small / Normal / Large under Settings → My
-                profile to scale the whole interface.
+                The portal uses larger, rem-based text so it stays readable. Choose Small / Normal / Large under Settings →
+                Account &amp; security to scale the whole interface.
               </p>
             </div>
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+          <KeyRound className="mt-0.5 size-4 shrink-0 text-slate-500" />
+          <div>
+            <div className="text-[.875rem] font-medium text-slate-800">Email &amp; password recovery</div>
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+              Change your sign-in email, password and profile under Settings → Account &amp; security. Changing your
+              sign-in email requires your current password and sends security notices to the old and new addresses when
+              SMTP is configured. Use <strong className="font-medium text-slate-700">Forgot email or password?</strong> on
+              the sign-in page for a single-use 60-minute reset link (emailed when SMTP is configured; otherwise ask a
+              System Admin to generate one under Settings → Users &amp; roles). Forgotten email addresses are never listed
+              publicly — ask your System Admin.
+            </p>
           </div>
         </div>
       </section>
@@ -332,7 +350,7 @@ export default async function GuidePage() {
             </div>
             <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-500">
               Your role can view every module and export registers, but cannot create or change records. If you need to
-              manage a module, request a role change under Settings → My profile.
+              manage a module, request a role change under Settings → Account &amp; security.
             </p>
           </div>
         ) : (

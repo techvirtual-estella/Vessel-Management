@@ -36,6 +36,7 @@ import {
   ChangePasswordForm,
   CopyBlock,
   ProfileForm,
+  ResetLinkButton,
   RoleChangeDecisionButtons,
   RoleChangeRequestForm,
   RunDigestButton,
@@ -368,21 +369,24 @@ export default async function SettingsPage() {
                                 : `+ ${permCount} permission${permCount === 1 ? "" : "s"}`}
                             </div>
                           </td>
-                          <td className="px-5 py-3 text-right">
-                            <UserDialogButton
-                              variant="outline"
-                              size="sm"
-                              label="Edit"
-                              isSelf={isSelf}
-                              user={{
-                                id: u.id,
-                                name: u.name,
-                                email: u.email,
-                                department: u.department ?? "",
-                                role: u.role,
-                                active: u.active,
-                              }}
-                            />
+                          <td className="px-5 py-3">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <ResetLinkButton userId={u.id} userName={u.name} active={u.active} />
+                              <UserDialogButton
+                                variant="outline"
+                                size="sm"
+                                label="Edit"
+                                isSelf={isSelf}
+                                user={{
+                                  id: u.id,
+                                  name: u.name,
+                                  email: u.email,
+                                  department: u.department ?? "",
+                                  role: u.role,
+                                  active: u.active,
+                                }}
+                              />
+                            </div>
                           </td>
                         </tr>
                       );
@@ -391,8 +395,14 @@ export default async function SettingsPage() {
                 </table>
               </div>
               <div className="border-t border-slate-100 px-5 py-2.5 text-[.75rem] text-slate-400">
-                There is no public sign-up. Users are created here by a System Admin. You cannot deactivate or change
-                the role of your own account, and at least one active System Admin must always remain.
+                There is no public sign-up. Users are created here by a System Admin. Use <strong
+                  className="font-medium text-slate-500"
+                >
+                  Reset link
+                </strong>{" "}
+                to generate a single-use 60-minute password recovery link and share it securely (works even before
+                SMTP is configured). You cannot deactivate or change the role of your own account, and at least one
+                active System Admin must always remain.
               </div>
             </section>
           ) : null}
@@ -460,7 +470,11 @@ export default async function SettingsPage() {
           {/* My profile + password */}
           <section className={card}>
             <div className={cardHeader}>
-              <SectionTitle icon={<KeyRound className="size-4" />} title="My profile" subtitle="Personal details, reading preference, role and password" />
+              <SectionTitle
+                icon={<KeyRound className="size-4" />}
+                title="Account & security"
+                subtitle="Profile, sign-in email, reading preference, role and password"
+              />
             </div>
             <div className="p-5">
               <div className="flex items-start gap-3">
@@ -479,8 +493,9 @@ export default async function SettingsPage() {
               </div>
 
               <div className="mt-5 border-t border-slate-100 pt-4">
-                <h3 className="mb-3 text-[.875rem] font-semibold text-slate-800">Edit profile</h3>
+                <h3 className="mb-3 text-[.875rem] font-semibold text-slate-800">Profile &amp; sign-in email</h3>
                 <ProfileForm
+                  key={user.email}
                   name={user.name}
                   email={user.email}
                   jobTitle={user.jobTitle ?? ""}

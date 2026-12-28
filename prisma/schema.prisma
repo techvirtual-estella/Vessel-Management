@@ -205,6 +205,27 @@ model User {
   tasksAssigned        Task[]            @relation("TaskAssignee")
   tasksCreated         Task[]            @relation("TaskCreatedBy")
   notifications        Notification[]
+  passwordResetTokens          PasswordResetToken[] @relation("PasswordResetTokenUser")
+  generatedPasswordResetTokens PasswordResetToken[] @relation("PasswordResetTokenRequestedBy")
+}
+
+// ---------------------------------------------------------------------------
+// Password reset links (hashed, single-use, 60-minute expiry)
+// ---------------------------------------------------------------------------
+
+model PasswordResetToken {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation("PasswordResetTokenUser", fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash     String    @unique
+  expiresAt     DateTime
+  usedAt        DateTime?
+  requestedById String?
+  requestedBy   User?     @relation("PasswordResetTokenRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // ---------------------------------------------------------------------------
