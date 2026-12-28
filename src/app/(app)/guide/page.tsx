@@ -66,6 +66,7 @@ const PERMISSION_GUIDE: Record<Permission, ModuleGuide> = {
       "Only one active certificate per vessel and document type is allowed — use Renew / Replace to archive the old version.",
       "Expiry colours and the daily digest follow the same thresholds: Critical under 30 days, Expiring Soon up to 90 days.",
       "Assign a responsible owner so they receive assignment alerts and a daily digest summary of their certificates.",
+      "Active certificates expiring within 90 days (or already expired) automatically create a renewal task in Tasks, one per certificate + expiry cycle. The task syncs the owner, due date and title; renewing, archiving or extending the certificate auto-closes it.",
       "Priority badges show urgency × importance automatically (from expiry date / severity); override either level manually when needed and filter by quadrant.",
       "Archived versions stay available from the certificate's history with their signed file link.",
     ],
@@ -256,8 +257,9 @@ export default async function GuidePage() {
               <div className="text-[.875rem] font-medium text-slate-800">Tasks &amp; priority</div>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                 Any signed-in user can add to-dos on <strong className="font-medium text-slate-700">Tasks</strong> (2×2 urgency ×
-                importance matrix). Edit/delete is limited to the creator, assignee or System Admin. Priority badges and quadrant
-                filters also appear on certificates, work orders, NCRs and drydock job orders.
+                importance matrix). Certificates inside the 90-day renewal window auto-create a linked renewal task per expiry
+                cycle. Edit/delete is limited to the creator, assignee, certificate manager (for renewal tasks) or System Admin.
+                Priority badges and quadrant filters also appear on certificates, work orders, NCRs and drydock job orders.
               </p>
             </div>
           </div>

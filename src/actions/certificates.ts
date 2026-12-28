@@ -12,6 +12,7 @@ import { CERT_DOC_TYPES } from "@/lib/constants";
 import { storeUpload } from "@/lib/storage";
 import { normalizePriorityOverride } from "@/lib/priority";
 import { notifyAssignment } from "@/lib/notifications";
+import { syncCertificateRenewalTasks } from "@/lib/certificate-tasks";
 
 async function parseCertFields(fd: FormData) {
   const certNumber = fdString(fd, "certNumber");
@@ -121,6 +122,7 @@ export async function createCertificateAction(fd: FormData): Promise<ActionResul
       body: `${vessel.name} · Cert No. ${fields.certNumber} · expires ${formatDate(fields.expiryDate)}`,
       href: `/certificates?focus=${created.id}`,
     });
+    await syncCertificateRenewalTasks({ actorId: user.id });
     revalidatePath("/", "layout");
     return { message: `${docType} added for ${vessel.name}.`, data: { id: created.id } };
   });
@@ -190,6 +192,7 @@ export async function renewCertificateAction(fd: FormData): Promise<ActionResult
       body: `${old.vessel.name} · Cert No. ${fields.certNumber} · expires ${formatDate(fields.expiryDate)}`,
       href: `/certificates?focus=${created.id}`,
     });
+    await syncCertificateRenewalTasks({ actorId: user.id });
     revalidatePath("/", "layout");
     return {
       message: `${old.docType} renewed — v${nextVersion} is now active.`,
@@ -250,6 +253,7 @@ export async function updateCertificateAction(fd: FormData): Promise<ActionResul
       body: `${existing.vessel.name} · Cert No. ${fields.certNumber} · expires ${formatDate(fields.expiryDate)}`,
       href: `/certificates?focus=${id}`,
     });
+    await syncCertificateRenewalTasks({ actorId: user.id });
     revalidatePath("/", "layout");
     return { message: "Certificate details updated.", data: { id } };
   });
@@ -277,6 +281,7 @@ export async function archiveCertificateAction(certId: string): Promise<ActionRe
       recordId: certId,
       summary: `${existing.vessel.name} — ${existing.docType} v${existing.version} archived (no longer tracked as active)`,
     });
+    await syncCertificateRenewalTasks({ actorId: user.id });
     revalidatePath("/", "layout");
     return { message: `${existing.docType} archived. The file and history are preserved.`, data: { id: certId } };
   });

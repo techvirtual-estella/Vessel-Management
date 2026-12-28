@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   CalendarDays,
   CheckCircle2,
@@ -72,7 +73,7 @@ export type TaskRow = {
   vesselName: string | null;
   assigneeId: string;
   assigneeName: string | null;
-  createdById: string;
+  createdById: string | null;
   createdByName: string;
   urgencyOverride: string;
   importanceOverride: string;
@@ -83,6 +84,7 @@ export type TaskRow = {
   overridden: boolean;
   canEdit: boolean;
   sourceType: string | null;
+  sourceCertificateId: string | null;
   createdAt: string;
   dueSoonCutoff: string;
 };
@@ -150,6 +152,7 @@ export function TaskDialogButton({
   label?: string;
 }) {
   const editing = Boolean(task);
+  const renewalTask = task?.sourceType === "CERT_RENEWAL";
   const [open, setOpen] = useState(false);
   const { busy, run } = useAction();
 
@@ -182,7 +185,9 @@ export function TaskDialogButton({
             <DialogTitle>{editing ? "Edit task" : "New task"}</DialogTitle>
             <DialogDescription>
               {editing
-                ? "Update the to-do details, owner, due date or manual urgency / importance override."
+                ? renewalTask
+                  ? "Update the notes, status or manual urgency / importance override. Managed certificate fields stay in sync from the Certificate Vault."
+                  : "Update the to-do details, owner, due date or manual urgency / importance override."
                 : "Add a to-do item. Any signed-in user can create and assign tasks; the assignee is notified immediately."}
             </DialogDescription>
           </DialogHeader>
@@ -196,6 +201,9 @@ export function TaskDialogButton({
                 required
                 minLength={3}
                 maxLength={200}
+                readOnly={renewalTask}
+                aria-readonly={renewalTask || undefined}
+                className={renewalTask ? "bg-slate-50 text-slate-500" : undefined}
               />
             </Field>
             <Field label="Description / notes" htmlFor="task-description">
@@ -210,7 +218,13 @@ export function TaskDialogButton({
             </Field>
             <div className="grid gap-3.5 sm:grid-cols-2">
               <Field label="Vessel (optional)" htmlFor="task-vessel">
-                <SelectNative id="task-vessel" name="vesselId" defaultValue={task?.vesselId ?? ""}>
+                <SelectNative
+                  id="task-vessel"
+                  name="vesselId"
+                  defaultValue={task?.vesselId ?? ""}
+                  disabled={renewalTask}
+                  className={renewalTask ? "bg-slate-50 text-slate-500" : undefined}
+                >
                   <option value="">No specific vessel</option>
                   {vessels.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -218,13 +232,24 @@ export function TaskDialogButton({
                     </option>
                   ))}
                 </SelectNative>
+                {renewalTask ? <input type="hidden" name="vesselId" value={task?.vesselId ?? ""} /> : null}
               </Field>
               <Field
                 label="Assignee (optional)"
                 htmlFor="task-assignee"
-                hint="Reassignment sends the new assignee an in-app notification."
+                hint={
+                  renewalTask
+                    ? "Set the responsible owner on the certificate to change the assignee."
+                    : "Reassignment sends the new assignee an in-app notification."
+                }
               >
-                <SelectNative id="task-assignee" name="assigneeId" defaultValue={task?.assigneeId ?? ""}>
+                <SelectNative
+                  id="task-assignee"
+                  name="assigneeId"
+                  defaultValue={task?.assigneeId ?? ""}
+                  disabled={renewalTask}
+                  className={renewalTask ? "bg-slate-50 text-slate-500" : undefined}
+                >
                   <option value="">Unassigned</option>
                   {users.map((u) => (
                     <option key={u.id} value={u.id}>
@@ -232,9 +257,18 @@ export function TaskDialogButton({
                     </option>
                   ))}
                 </SelectNative>
+                {renewalTask ? <input type="hidden" name="assigneeId" value={task?.assigneeId ?? ""} /> : null}
               </Field>
               <Field label="Due date (optional)" htmlFor="task-due">
-                <Input id="task-due" name="dueDate" type="date" defaultValue={task?.dueDate ?? ""} />
+                <Input
+                  id="task-due"
+                  name="dueDate"
+                  type="date"
+                  defaultValue={task?.dueDate ?? ""}
+                  readOnly={renewalTask}
+                  aria-readonly={renewalTask || undefined}
+                  className={renewalTask ? "bg-slate-50 text-slate-500" : undefined}
+                />
               </Field>
               {editing ? (
                 <Field label="Status" htmlFor="task-status">
@@ -248,12 +282,18 @@ export function TaskDialogButton({
                 </Field>
               ) : null}
             </div>
+            {task?.sourceType === "CERT_RENEWAL" ? (
+              <p className="rounded-lg border border-teal-200 bg-teal-50/60 px-3 py-2 text-xs leading-relaxed text-teal-800">
+                This task is linked to a certificate renewal. Its title, due date, vessel and assignee stay in sync with the
+                certificate; status, description and priority overrides are kept as you set them here.
+              </p>
+            ) : null}
             <PriorityOverrideFields
               urgencyOverride={task?.urgencyOverride ?? ""}
               importanceOverride={task?.importanceOverride ?? ""}
               suggested={task?.suggested}
               idPrefix="task-priority"
-              hint="Leave Auto to classify from the due date and default task importance (Medium). Choosing Low / Medium / High stores a manual override."
+              hint="Leave Auto to classify from the due date and task importance (High for certificate renewals, Medium for other tasks). Choosing Low / Medium / High stores a manual override."
             />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>
@@ -306,6 +346,9 @@ function DeleteTaskButton({ task }: { task: TaskRow }) {
             <AlertDialogTitle>Delete this task?</AlertDialogTitle>
             <AlertDialogDescription>
               &ldquo;{task.title}&rdquo; will be permanently removed. This action is recorded in the audit log.
+              {task.sourceType === "CERT_RENEWAL"
+                ? " If the certificate is still active inside the 90-day renewal window, a renewal task will be recreated automatically on the next sync."
+                : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -486,6 +529,11 @@ export function TasksClient({
                               <span className="inline-flex items-center gap-1">
                                 <User className="size-3" /> {task.assigneeName ?? "Unassigned"}
                               </span>
+                              {task.sourceType === "CERT_RENEWAL" ? (
+                                <span className="inline-flex items-center gap-1 text-teal-700">
+                                  Certificate renewal
+                                </span>
+                              ) : null}
                             </div>
                           </div>
                           <PriorityBadges
@@ -591,7 +639,7 @@ export function TasksClient({
               title={rows.length === 0 ? "No tasks yet" : "No tasks match these filters"}
               description={
                 rows.length === 0
-                  ? "Create a to-do task, or convert a due safety drill from the Audits & NCRs page."
+                  ? "Create a to-do task, convert a due safety drill from the Audits & NCRs page, or add an active certificate inside the 90-day renewal window. Certificate renewal tasks appear here automatically."
                   : "Adjust the search, status, assignee or quadrant filters."
               }
               action={
@@ -641,8 +689,27 @@ export function TasksClient({
                           <div className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{task.description}</div>
                         ) : null}
                         <div className="mt-1 text-[.75rem] text-slate-400">
-                          Created by {task.createdByName}
-                          {task.sourceType === "DRILL_DUE" ? " · from drill due list" : ""}
+                          {task.sourceType === "CERT_RENEWAL" ? (
+                            <>
+                              <span className="text-teal-700">Auto · certificate renewal</span>
+                              {task.sourceCertificateId ? (
+                                <>
+                                  {" · "}
+                                  <Link
+                                    href={`/certificates?focus=${task.sourceCertificateId}`}
+                                    className="font-medium text-teal-700 hover:underline"
+                                  >
+                                    View certificate
+                                  </Link>
+                                </>
+                              ) : null}
+                            </>
+                          ) : (
+                            <>
+                              Created by {task.createdByName}
+                              {task.sourceType === "DRILL_DUE" ? " · from drill due list" : ""}
+                            </>
+                          )}
                         </div>
                       </td>
                       <td className="px-3 py-3.5">
@@ -698,7 +765,7 @@ export function TasksClient({
                               <DeleteTaskButton task={task} />
                             </>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-[.75rem] text-slate-400" title="Only the creator, assignee or a System Admin can edit or delete this task">
+                            <span className="inline-flex items-center gap-1 text-[.75rem] text-slate-400" title="Only the creator, assignee, certificate manager (for renewal tasks) or a System Admin can edit or delete this task">
                               View only
                             </span>
                           )}

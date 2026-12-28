@@ -33,6 +33,7 @@ const TABLE_LABELS: Record<string, string> = {
   fuel_opex_logs: "OPEX & fuel",
   settings: "Settings",
   digest_runs: "Expiry digest",
+  tasks: "Tasks",
 };
 
 const ACTION_LABELS: Record<string, string> = {
@@ -82,6 +83,15 @@ const ACTION_LABELS: Record<string, string> = {
   BUNKER_CREATED: "Bunker entry recorded",
   BUNKER_UPDATED: "Bunker entry updated",
   BUNKER_DELETED: "Bunker entry deleted",
+  TASK_CREATED: "Task created",
+  TASK_CREATED_FROM_DRILL: "Task created from drill",
+  TASK_UPDATED: "Task updated",
+  TASK_COMPLETED: "Task completed",
+  TASK_STATUS_CHANGED: "Task status changed",
+  TASK_DELETED: "Task deleted",
+  TASK_AUTO_CREATED: "Renewal task auto-created",
+  TASK_AUTO_UPDATED: "Renewal task synced",
+  TASK_AUTO_CLOSED: "Renewal task auto-closed",
   USER_CREATED: "User created",
   USER_UPDATED: "User updated",
   PASSWORD_CHANGED: "Password changed",

@@ -1,6 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
+import { can } from "@/lib/rbac";
 import { getActiveUserOptions } from "@/lib/people";
+import {
+  certificateIdFromSourceRef,
+  syncCertificateRenewalTasks,
+} from "@/lib/certificate-tasks";
 import { addDaysIso, daysUntil, toIsoDate, todayIso } from "@/lib/dates";
 import { resolvePriorityFor, suggestPriority } from "@/lib/priority";
 import type { PriorityLevelKey, QuadrantKey } from "@/lib/constants";
@@ -23,6 +28,10 @@ export default async function TasksPage({
   const user = await requireUser();
   const focusId = one(params.focus);
 
+  // Catch-up sync so the matrix reflects certificates that entered the 90-day
+  // renewal window (or changed owner/expiry) since the last digest/action.
+  await syncCertificateRenewalTasks();
+
   const [tasks, users, vessels] = await Promise.all([
     prisma.task.findMany({
       include: {
@@ -41,7 +50,7 @@ export default async function TasksPage({
     const dueDays = dueIso ? daysUntil(dueIso) : null;
     const baseInput = {
       daysUntilDue: dueDays,
-      defaultImportance: "MEDIUM" as PriorityLevelKey,
+      defaultImportance: (task.sourceType === "CERT_RENEWAL" ? "HIGH" : "MEDIUM") as PriorityLevelKey,
     };
     const suggested = suggestPriority(baseInput);
     const resolved = resolvePriorityFor({
@@ -59,7 +68,10 @@ export default async function TasksPage({
             : "LATER"
     ) as QuadrantKey;
     const canEdit =
-      task.createdById === user.id || task.assigneeId === user.id || user.role === "SYSTEM_ADMIN";
+      user.role === "SYSTEM_ADMIN" ||
+      (task.createdById !== null && task.createdById === user.id) ||
+      task.assigneeId === user.id ||
+      (task.sourceType === "CERT_RENEWAL" && can(user.role, "certificates.manage"));
     return {
       id: task.id,
       title: task.title,
@@ -72,7 +84,7 @@ export default async function TasksPage({
       assigneeId: task.assigneeId ?? "",
       assigneeName: task.assignee?.name ?? null,
       createdById: task.createdById,
-      createdByName: task.createdBy.name,
+      createdByName: task.createdBy?.name ?? (task.sourceType === "CERT_RENEWAL" ? "Auto (system)" : "Former user"),
       urgencyOverride: task.urgencyOverride ?? "",
       importanceOverride: task.importanceOverride ?? "",
       urgency: resolved.urgency,
@@ -82,6 +94,7 @@ export default async function TasksPage({
       overridden: Boolean(task.urgencyOverride || task.importanceOverride),
       canEdit,
       sourceType: task.sourceType ?? null,
+      sourceCertificateId: certificateIdFromSourceRef(task.sourceRef),
       createdAt: task.createdAt.toISOString(),
       dueSoonCutoff: addDaysIso(todayIso(), 7),
     };
@@ -94,7 +107,7 @@ export default async function TasksPage({
     <div>
       <PageHeader
         title="Tasks"
-        description="Standalone to-do tasks and converted due items, classified by urgency and importance on the Eisenhower matrix. Any signed-in user can create and assign tasks; editing and deleting is limited to the creator, assignee or a System Admin."
+        description="Standalone to-do tasks, converted due items and automatic certificate renewal tasks, classified by urgency and importance on the Eisenhower matrix. Active certificates inside the 90-day renewal window sync one renewal task per certificate + expiry cycle. Any signed-in user can create and assign tasks; editing and deleting is limited to the creator, assignee, certificate manager (for renewal tasks) or a System Admin."
         actions={<NewTaskButton users={users} vessels={vessels} />}
       />
       <TasksClient

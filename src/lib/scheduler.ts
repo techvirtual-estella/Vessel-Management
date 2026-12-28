@@ -30,4 +30,9 @@ export function startScheduler(): void {
   );
 
   console.log(`[scheduler] daily expiry digest scheduled for 08:00 (${timezone})`);
+
+  // Catch-up certificate renewal tasks on boot (e.g. if the PC was off at 08:00).
+  void import("./certificate-tasks")
+    .then(({ syncCertificateRenewalTasks }) => syncCertificateRenewalTasks())
+    .catch((error) => console.error("[scheduler] certificate renewal task sync failed", error));
 }

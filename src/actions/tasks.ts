@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { PriorityLevel, TaskStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireActionUser, type SessionUser } from "@/lib/auth";
+import { can } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { ActionError, runAction, type ActionResult } from "@/lib/action-result";
 import { fdOptionalString, fdString, isOneOf } from "@/lib/form";
@@ -12,10 +13,15 @@ import { formatDate, formatDateTime, isValidDateOnly, parseDateOnly, todayIso } 
 import { normalizePriorityOverride } from "@/lib/priority";
 import { notifyAssignment } from "@/lib/notifications";
 
-type TaskOwner = { createdById: string; assigneeId: string | null };
+type TaskOwner = { createdById: string | null; assigneeId: string | null; sourceType: string | null };
 
 function canEditTask(user: SessionUser, task: TaskOwner): boolean {
-  return task.createdById === user.id || task.assigneeId === user.id || user.role === "SYSTEM_ADMIN";
+  if (user.role === "SYSTEM_ADMIN") return true;
+  if (task.createdById === user.id) return true;
+  if (task.assigneeId === user.id) return true;
+  // Auto-created certificate renewal tasks have no creator; certificate managers can maintain them.
+  if (task.sourceType === "CERT_RENEWAL" && can(user.role, "certificates.manage")) return true;
+  return false;
 }
 
 type ParsedTask = {
@@ -121,7 +127,7 @@ export async function updateTaskAction(fd: FormData): Promise<ActionResult<{ id:
     const existing = await prisma.task.findUnique({ where: { id } });
     if (!existing) throw new ActionError("Task not found.");
     if (!canEditTask(user, existing)) {
-      throw new ActionError("Only the task creator, assignee or a System Admin can edit this task.");
+      throw new ActionError("Only the task creator, assignee, certificate manager (for renewal tasks) or a System Admin can edit this task.");
     }
 
     const parsed = await parseTask(fd);
@@ -186,7 +192,7 @@ export async function setTaskStatusAction(fd: FormData): Promise<ActionResult<{ 
     const existing = await prisma.task.findUnique({ where: { id } });
     if (!existing) throw new ActionError("Task not found.");
     if (!canEditTask(user, existing)) {
-      throw new ActionError("Only the task creator, assignee or a System Admin can change this task.");
+      throw new ActionError("Only the task creator, assignee, certificate manager (for renewal tasks) or a System Admin can change this task.");
     }
     if (existing.status === status) throw new ActionError(`This task is already ${TASK_STATUS_LABELS[status]}.`);
 
@@ -215,7 +221,7 @@ export async function deleteTaskAction(id: string): Promise<ActionResult<{ id: s
     const existing = await prisma.task.findUnique({ where: { id } });
     if (!existing) throw new ActionError("Task not found.");
     if (!canEditTask(user, existing)) {
-      throw new ActionError("Only the task creator, assignee or a System Admin can delete this task.");
+      throw new ActionError("Only the task creator, assignee, certificate manager (for renewal tasks) or a System Admin can delete this task.");
     }
     await prisma.notification.deleteMany({ where: { entityType: "task", entityId: id } }).catch(() => undefined);
     await prisma.task.delete({ where: { id } });

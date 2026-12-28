@@ -10,6 +10,7 @@ import { certCountdownLabel, CERT_ATTENTION_DAYS, CERT_CRITICAL_DAYS, getCertSta
 import type { CertStatusKey } from "./constants";
 import { getMailConfig, appUrl, sendMail, textToHtml, type MailDeliveryStatus } from "./mail";
 import { createNotification } from "./notifications";
+import { syncCertificateRenewalTasks } from "./certificate-tasks";
 
 export type DigestResult = {
   ranAt: Date;
@@ -80,6 +81,9 @@ export async function runExpiryDigest(
   trigger: "cron" | "manual",
   triggeredBy?: { id: string; name: string },
 ): Promise<DigestResult> {
+  // Keep the Tasks matrix in sync with the 90-day certificate renewal window
+  // even when today's digest already ran.
+  await syncCertificateRenewalTasks({ actorId: triggeredBy?.id ?? null });
   const settings = await getSettings();
   const now = new Date();
   const logDir = path.resolve(/*turbopackIgnore: true*/ process.env.LOG_DIR || "./logs");
