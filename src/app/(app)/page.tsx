@@ -449,7 +449,7 @@ export default async function DashboardPage() {
     fleet: (
       <Link href="/vessels" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Fleet</span>
+          <span className="text-[.9375rem] font-bold tracking-[0.05em] text-slate-700 uppercase">Fleet</span>
           <span className="flex size-8 items-center justify-center rounded-lg bg-[#0c2140] text-teal-300">
             <Ship className="size-4" />
           </span>
@@ -466,7 +466,7 @@ export default async function DashboardPage() {
     certs: (
       <Link href="/certificates" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">
+          <span className="text-[.9375rem] font-bold tracking-[0.05em] text-slate-700 uppercase">
             Certificates needing attention
           </span>
           <span
@@ -500,7 +500,7 @@ export default async function DashboardPage() {
     approvals: (
       <Link href="/maintenance?status=PENDING_APPROVAL" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">
+          <span className="text-[.9375rem] font-bold tracking-[0.05em] text-slate-700 uppercase">
             Pending approvals
           </span>
           <span className="flex size-8 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
@@ -526,7 +526,7 @@ export default async function DashboardPage() {
     ncrs: (
       <Link href="/audits" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">Open NCRs</span>
+          <span className="text-[.9375rem] font-bold tracking-[0.05em] text-slate-700 uppercase">Open NCRs</span>
           <span
             className={`flex size-8 items-center justify-center rounded-lg ${
               overdueNcrCount > 0 ? "bg-red-50 text-red-600" : "bg-sky-50 text-sky-600"
@@ -552,7 +552,7 @@ export default async function DashboardPage() {
     opex: (
       <Link href="/opex" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">
+          <span className="text-[.9375rem] font-bold tracking-[0.05em] text-slate-700 uppercase">
             OPEX this month
           </span>
           <span className="flex size-8 items-center justify-center rounded-lg bg-teal-50 text-teal-600">
@@ -584,7 +584,7 @@ export default async function DashboardPage() {
     drills: (
       <Link href="/audits?tab=drills" className={kpiClass}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[.75rem] font-semibold tracking-[0.08em] text-slate-500 uppercase">
+          <span className="text-[.9375rem] font-bold tracking-[0.05em] text-slate-700 uppercase">
             Drill readiness
           </span>
           <span
