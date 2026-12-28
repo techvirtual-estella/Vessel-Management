@@ -1,5 +1,6 @@
-// In-process daily scheduler. Started once from instrumentation.ts when the
-// Next.js server boots. Fires every day at 08:00 in the portal timezone.
+// In-process scheduler. Started once from instrumentation.ts when the Next.js
+// server boots. Fires the daily expiry digest at 08:00 in the portal timezone
+// and warms the weather overview cache every 15 minutes.
 
 import cron from "node-cron";
 
@@ -31,8 +32,39 @@ export function startScheduler(): void {
 
   console.log(`[scheduler] daily expiry digest scheduled for 08:00 (${timezone})`);
 
+  cron.schedule(
+    "*/15 * * * *",
+    async () => {
+      try {
+        const { warmMacroWeather } = await import("./weather");
+        const snapshot = await warmMacroWeather();
+        console.log(
+          `[scheduler] weather overview refreshed (${snapshot.points.length} grid points, fetched ${snapshot.fetchedAt})`,
+        );
+      } catch (error) {
+        console.error("[scheduler] weather overview refresh failed", error);
+      }
+    },
+    { timezone, name: "weather-overview-refresh", noOverlap: true },
+  );
+
+  console.log(`[scheduler] weather overview refresh scheduled every 15 minutes (${timezone})`);
+
   // Catch-up certificate renewal tasks on boot (e.g. if the PC was off at 08:00).
   void import("./certificate-tasks")
     .then(({ syncCertificateRenewalTasks }) => syncCertificateRenewalTasks())
     .catch((error) => console.error("[scheduler] certificate renewal task sync failed", error));
+
+  // Warm the weather cache shortly after boot so the first map view is fast.
+  // Slight delay avoids competing with startup requests.
+  setTimeout(() => {
+    void import("./weather")
+      .then(({ warmMacroWeather }) => warmMacroWeather())
+      .then((snapshot) =>
+        console.log(
+          `[scheduler] weather overview warm-up complete (${snapshot.points.length} grid points)`,
+        ),
+      )
+      .catch((error) => console.error("[scheduler] weather overview warm-up failed", error));
+  }, 8_000).unref();
 }

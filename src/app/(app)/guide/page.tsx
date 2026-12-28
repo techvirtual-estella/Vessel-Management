@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
+  CloudSun,
   Droplets,
   FileCheck2,
   Fuel,
@@ -334,6 +335,48 @@ export default async function GuidePage() {
             </p>
           </div>
         </div>
+      </section>
+
+      {/* Portal-wide tools */}
+      <section className="mt-5 rounded-xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
+              <CloudSun className="size-[18px]" />
+            </span>
+            <div>
+              <h2 className="text-[1rem] font-semibold text-slate-900">Weather map</h2>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                Available to every signed-in role. Open the dedicated{" "}
+                <Link href="/weather" className="font-medium text-teal-700 hover:underline">
+                  Weather
+                </Link>{" "}
+                section from the sidebar.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/weather"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+          >
+            Open Weather <ArrowRight className="size-3.5" />
+          </Link>
+        </div>
+        <ul className="mt-3 space-y-1.5">
+          {[
+            "The macro map shows the whole Philippines with a coarse Open-Meteo forecast model grid (2° cells), not live radar or satellite. Toggle the Wind, Rain or Waves layer and use the legend; use All / Luzon / Visayas / Mindanao to jump around the map.",
+            "Pin a local forecast by clicking a port marker, searching/selecting a port, or turning on Pin a point and clicking anywhere on the map. The map zooms in and opens the local panel: side panel on desktop, bottom sheet on mobile.",
+            "Local tabs: Live (current conditions, marine wave/swell data, pilot advisory chips), Hourly (48 hours at 3-hour steps) and 7-Day. Advisories are derived from forecast thresholds for planning only — always check PAGASA for official forecasts and warnings.",
+            "The address bar is shareable: /weather?port=manila or /weather?lat=14.5995&lon=120.9842. Copy link copies the current view; Back to Philippines clears the pin and returns to the macro map.",
+            "Weather is cached for 15 minutes, the scheduler warms the overview every 15 minutes, and the page auto-refreshes every 5 minutes while visible. Manual Refresh updates immediately; repeat clicks within 5 minutes show a cooldown message. If Open-Meteo is unavailable, the last cached forecast is shown with a Cached notice.",
+            "OpenStreetMap map tiles need internet access in the browser; Open-Meteo data needs outbound HTTPS from the portal server. No API key is required.",
+          ].map((step) => (
+            <li key={step} className="flex items-start gap-2 text-[.8125rem] leading-relaxed text-slate-600">
+              <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-slate-300" />
+              <span>{step}</span>
+            </li>
+          ))}
+        </ul>
       </section>
 
       {/* Modules you can manage */}

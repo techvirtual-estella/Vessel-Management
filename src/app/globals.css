@@ -194,3 +194,26 @@ html:has(.vp-text-large) {
 .vp-scrollbar-thin {
   scrollbar-width: thin;
 }
+
+/* Weather map (Leaflet) tweaks */
+.weather-map.leaflet-container {
+  font-family: inherit;
+  background: #e2e8f0;
+}
+.weather-pin-icon {
+  background: transparent;
+  border: 0;
+}
+.weather-map-tooltip.leaflet-tooltip {
+  border-radius: 0.5rem;
+  border: 1px solid rgb(226 232 240);
+  background: rgb(255 255 255 / 0.97);
+  color: #0f172a;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  padding: 0.45rem 0.6rem;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.14);
+}
+.weather-map-tooltip.leaflet-tooltip strong {
+  font-weight: 600;
+}

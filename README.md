@@ -57,6 +57,7 @@ docker compose up -d --build         # rebuild and start after code changes
 | **Notifications** | Bell in the top bar (desktop and mobile) with an unread count, linking to `/notifications` (all/unread filter, mark one/all read, delete, deep links to the related record). Assignment/reassignment creates an immediate in-app notification; the daily digest creates itemized in-app notifications and emails each assigned owner a summary of their items. |
 | **Audit Log** | Append-only trail of sign-ins, approvals, uploads, edits and deletions; filters by table, action, user and free text; pagination; export. Written automatically by the server — entries cannot be edited from the portal. |
 | **Settings** | Admin: portal settings (company name, approval threshold, expiry alert marks, digest recipients), users & roles (invite-only, no public sign-up, self-lockout and last-admin guards), one-time password reset link generation per active user (single-use, 60-minute expiry, copyable for secure sharing), role-change approval queue for Executives and System Admins, role permission matrix, daily expiry digest preview / "Run digest now" / SMTP delivery status, optional test email (enabled once SMTP is configured), backup & restore instructions. Every role under Account & security: edit own profile (name, sign-in email, job title, department), reading text size (Small/Normal/Large, saved per user), request a role change (non-approvers), permissions and change password. Changing the sign-in email requires the current password; when SMTP is configured, security notices go to both the old and new address. |
+| **Weather** | Dedicated top-level `/weather` map module with a macro-to-micro flow. **Macro:** whole-Philippines Leaflet/OpenStreetMap map with a coarse Open-Meteo forecast-model grid overlay (2° cells), **Wind / Rain / Waves** layer toggle with legend, **All / Luzon / Visayas / Mindanao** shortcuts, major Philippine port markers (risk-coloured by nearest grid sample) and a nationwide summary (strongest wind, highest waves, heaviest rain, watch/warning cells, average temperature). **Micro:** click a port marker, search/select one of 28 curated ports, or turn on **Pin a point** and click the map; the map zooms in and a side panel (desktop) or bottom sheet (mobile) opens with **Live / Hourly / 7-Day** tabs — current conditions, marine wave/swell/sea-temperature data, pilot advisory chips, last-updated time, Refresh, stale-cache notice, and shareable URLs (`/weather?port=manila` or `/weather?lat=…&lon=…`) plus **Back to Philippines**. Cached 15 minutes in `weather_cache`, scheduler warms the overview every 15 minutes, page auto-refreshes every 5 minutes while visible, manual refresh has a 5-minute cooldown, and stale cache is shown if Open-Meteo is unreachable. Clearly attributes Open-Meteo, links PAGASA for official warnings and labels the overview/advisories as advisory only — not live radar. All signed-in roles can view and refresh; no API key or `.env` setting is needed. |
 | **User Guide** | Always available from the sidebar. Generated from the live role-permission matrix (`rbac.ts`) so it reflects the signed-in user's role: role summary, step-by-step cards for every module they can manage, read-only module list, permission checklist and role comparison. Updates automatically after an approved role change. |
 
 ### Priority classification (urgency × importance)
@@ -124,7 +125,7 @@ Role changes: System Admins assign roles directly under Settings → Users & rol
 | `SHOW_DEMO_HINTS` | `"true"` shows the demo account list and demo password on the login page; when unset or anything else, both hints and the password are withheld from the browser. Set `"false"` for real use. |
 | `APP_PORT` | Host port published by `docker compose` (default `3001`; the app listens on 3000 inside the container). |
 | `COOKIE_SECURE` | Optional. The session cookie is `Secure` by default; set `"false"` only when serving plain HTTP on a non-localhost host. |
-| `ENABLE_SCHEDULER` | Optional. `"false"` disables the in-process daily digest scheduler. |
+| `ENABLE_SCHEDULER` | Optional. `"false"` disables the in-process scheduler (daily expiry digest and 15-minute weather overview refresh). |
 | `RUN_SEED` | Optional (Docker entrypoint). `"true"` runs the idempotent pilot seed on container start (it still skips when data already exists). Default is to skip seeding. |
 | `SMTP_HOST` | Optional. SMTP server hostname. Leave blank for log-only mode. |
 | `SMTP_PORT` | Optional. SMTP port (default `587`; use `465` with `SMTP_SECURE="true"`). |
@@ -153,6 +154,12 @@ The database credentials (`vessel` / `${POSTGRES_PASSWORD}` / `vessel_portal`) a
   ```
 
 - Because delivery is **log-to-file only**, the PC (or at least Docker Desktop and the app container) must be running at 08:00 for the scheduled run to fire. If the machine is usually off, either keep it on or call the API endpoint from a machine that is always on.
+
+### Weather refresh scheduler
+
+- The same in-process scheduler (`src/lib/scheduler.ts`) refreshes the nationwide weather overview **every 15 minutes** and once shortly after server boot, calling Open-Meteo forecast (`api.open-meteo.com`) and marine (`marine-api.open-meteo.com`) with no API key. No new `.env` keys are required.
+- Local port/pin forecasts are fetched on demand and cached for **15 minutes** in the `weather_cache` table. The `/weather` page automatically refreshes visible data every **5 minutes**; manual **Refresh** / **Refresh overview** bypasses the cache but is limited by a **5-minute cooldown** per cache entry. If Open-Meteo is unreachable or times out, the last cached payload is served with a **Cached** badge and notice.
+- Browser clients need internet access for OpenStreetMap map tiles (`tile.openstreetmap.org`); the app container needs outbound HTTPS to Open-Meteo. No vessel locations or tracking data are used in this first pass.
 
 ---
 
@@ -231,29 +238,30 @@ The seed only populates a completely empty database: it skips itself whenever an
 
 ## 8. Architecture and project layout
 
-- **Next.js 16.5** (App Router, Turbopack) + **React 19** + **TypeScript** + **Tailwind CSS 4** + shadcn/ui (Radix) + Recharts + jsPDF (client-side PDF exports) + Sonner toasts.
-- **Prisma 6** ORM with **PostgreSQL 16** (Docker). Schema: `prisma/schema.prisma`; migrations: `prisma/migrations/` (init, phase-2 integrity/profile, drydock/bunkering `20261223090000_drydock_bunkering`, drydock plan workflow + job orders `20261223120000_drydock_plan_workflow`, job order WBS fields `20261223130000_job_order_wbs`, notifications/priority/tasks, certificate renewal tasks, and password reset tokens `20261228022539_password_reset_tokens`).
+- **Next.js 16.5** (App Router, Turbopack) + **React 19** + **TypeScript** + **Tailwind CSS 4** + shadcn/ui (Radix) + Recharts + jsPDF (client-side PDF exports) + Sonner toasts + Leaflet 1.9 (OpenStreetMap tiles).
+- **Prisma 6** ORM with **PostgreSQL 16** (Docker). Schema: `prisma/schema.prisma`; migrations: `prisma/migrations/` (init, phase-2 integrity/profile, drydock/bunkering `20261223090000_drydock_bunkering`, drydock plan workflow + job orders `20261223120000_drydock_plan_workflow`, job order WBS fields `20261223130000_job_order_wbs`, notifications/priority/tasks, certificate renewal tasks, password reset tokens `20261228022539_password_reset_tokens`, and weather cache `20261228032131_weather_cache`).
 - **Server Actions** in `src/actions/` perform all writes; each validates input, enforces RBAC via `requirePermission`, records audit entries and returns a typed `ActionResult`.
 - **Auth** in `src/lib/auth.ts` (JWT cookie via `jose`, bcrypt hashes, session guard in `src/app/(app)/layout.tsx`), with password-recovery token helpers in `src/lib/password-reset.ts` and public routes `/forgot-password` and `/reset-password`. `src/lib/rbac.ts` holds the role matrix.
 - **Files** in `src/lib/storage.ts` + routes `src/app/api/files/[token]/route.ts` (signed URL) and `src/app/api/files/open/[fileId]/route.ts` (session + module-permission-checked open).
+- **Weather** in `src/lib/weather.ts` (Open-Meteo forecast/marine fetch, parsing, cache, cooldown and stale fallback), `src/lib/weather-shared.ts` (client-safe types, layers/legend, advisory thresholds), `src/lib/ph-ports.ts` (28 curated Philippine ports), `src/actions/weather.ts` (authenticated pin/overview actions), and `src/app/(app)/weather/` (Leaflet map, forecast panel, macro summary and client orchestrator).
 - **Digest** in `src/lib/digest.ts`, scheduler in `src/lib/scheduler.ts`, API in `src/app/api/cron/expiry/route.ts`.
 
 ```
 prisma/            schema, migrations, seed.ts (pilot data)
 scripts/           backup.ps1, restore.ps1
-src/actions/       server actions per module
-src/app/(app)/     authenticated pages: dashboard, vessels, certificates, maintenance, drydock, drydock/history, audits, opex, bunkering, audit-log, settings, guide
+src/actions/       server actions per module (including weather.ts)
+src/app/(app)/     authenticated pages: dashboard, vessels, certificates, maintenance, drydock, drydock/history, audits, opex, bunkering, tasks, notifications, weather, audit-log, settings, guide
 src/app/api/       file delivery + cron endpoints
 src/app/login/     sign-in page
-src/components/    layout shell + shared UI (badges, dialogs, export buttons…)
-src/lib/           auth, rbac, storage, digest, constants, dates, formatting, prisma client
+src/components/    layout shell + shared UI (badges, dialogs, weather icon, export buttons…)
+src/lib/           auth, rbac, storage, digest, weather, ph-ports, constants, dates, formatting, prisma client
 storage/           private uploads (runtime, git-ignored)
 logs/              digest log (runtime, git-ignored)
 ```
 
 ### Data model (core tables)
 
-`users`, `vessels`, `certificates`, `stored_files` (private file registry), `equipment`, `defects_work_orders`, `audits_ncrs`, `ncr_evidence`, `safety_drills`, `fuel_opex_logs`, `drydock_jobs` (planned/actual dates, pre-drydock plan status and review trail, release/archive fields, optional link to its auto-posted OPEX drydock entry), `job_orders` (repair work items sequenced by repair order with estimated and actual cost), `bunker_entries` (quantity MT, price/MT, total, optional link to its auto-posted OPEX FUEL entry), `tasks` (standalone to-dos with urgency/importance overrides, assignee and optional drill source), `notifications` (in-app inbox with per-user dedupe keys), `password_reset_tokens` (hashed single-use recovery links with expiry and audit-friendly requester), `audit_logs`, `digest_runs`, `settings`. Operational records are tied to a vessel (`vessel_id`) and users (`created_by_id`, approver, owner, etc.).
+`users`, `vessels`, `certificates`, `stored_files` (private file registry), `equipment`, `defects_work_orders`, `audits_ncrs`, `ncr_evidence`, `safety_drills`, `fuel_opex_logs`, `drydock_jobs` (planned/actual dates, pre-drydock plan status and review trail, release/archive fields, optional link to its auto-posted OPEX drydock entry), `job_orders` (repair work items sequenced by repair order with estimated and actual cost), `bunker_entries` (quantity MT, price/MT, total, optional link to its auto-posted OPEX FUEL entry), `tasks` (standalone to-dos with urgency/importance overrides, assignee and optional drill source), `notifications` (in-app inbox with per-user dedupe keys), `password_reset_tokens` (hashed single-use recovery links with expiry and audit-friendly requester), `weather_cache` (Open-Meteo macro/location JSON payloads with `fetched_at`, `expires_at`, `last_attempt_at`, `last_error` — cache only, safe to rebuild), `audit_logs`, `digest_runs`, `settings`. Operational records are tied to a vessel (`vessel_id`) and users (`created_by_id`, approver, owner, etc.).
 
 ---
 
@@ -268,6 +276,7 @@ This is a single-PC pilot build. Before exposing it beyond localhost:
 - **Docker Desktop on Windows** must stay running for the portal and the 08:00 digest.
 - **Single currency / timezone** — amounts are PHP, dates are Asia/Manila; no multi-currency or per-user timezone support.
 - **No offline/PWA mode**, no SMS/push notifications, and exports are generated in the browser.
+- **Weather** is a forecast-model overview from Open-Meteo on a coarse 2° grid — it is **not** live PAGASA radar/satellite, and pilot advisories are threshold-based planning hints only. Browser internet access is required for OpenStreetMap tiles and server outbound HTTPS for Open-Meteo. Vessel/tracking markers are intentionally not shown yet; add them with the tracking integration in a later pass. Weather cache payloads are transient and can be cleared by deleting `weather_cache` rows.
 - **Restore testing** — run `scripts\restore.ps1` against a scratch copy before relying on it in an emergency, and keep backups off the PC.
 - **Demo data** — delete or replace the seeded vessel, placeholder certificates/PDFs and demo accounts before any real operational use.
 

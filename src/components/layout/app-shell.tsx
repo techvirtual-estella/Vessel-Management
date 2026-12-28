@@ -9,6 +9,7 @@ import {
   BookOpen,
   CalendarRange,
   ClipboardCheck,
+  CloudSun,
   Droplets,
   History,
   FileCheck2,
@@ -61,6 +62,10 @@ const NAV_GROUPS = [
       { href: "/opex", label: "OPEX & Fuel", icon: Fuel },
       { href: "/bunkering", label: "Bunkering Logs", icon: Droplets },
     ],
+  },
+  {
+    label: "Weather",
+    items: [{ href: "/weather", label: "Weather Map", icon: CloudSun }],
   },
   {
     label: "Administration",
