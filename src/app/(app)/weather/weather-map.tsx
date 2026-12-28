@@ -33,6 +33,7 @@ type WeatherMapProps = {
   highlightOperators: string[];
   onSelectPort: (port: PhPort) => void;
   onPinLocation: (latitude: number, longitude: number) => void;
+  onToggleDistance: () => void;
 };
 
 type DistanceUnit = "nm" | "km";
@@ -96,6 +97,7 @@ export default function WeatherMap({
   highlightOperators,
   onSelectPort,
   onPinLocation,
+  onToggleDistance,
 }: WeatherMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -107,6 +109,7 @@ export default function WeatherMap({
   const prevSelectedRef = useRef<WeatherSelection | null>(null);
   const onSelectPortRef = useRef(onSelectPort);
   const onPinLocationRef = useRef(onPinLocation);
+  const onToggleDistanceRef = useRef(onToggleDistance);
   const pinModeRef = useRef(pinMode);
   const distanceModeRef = useRef(distanceMode);
   const distancePointsRef = useRef<L.LatLng[]>([]);
@@ -131,6 +134,10 @@ export default function WeatherMap({
   }, [onPinLocation]);
 
   useEffect(() => {
+    onToggleDistanceRef.current = onToggleDistance;
+  }, [onToggleDistance]);
+
+  useEffect(() => {
     try {
       window.localStorage.setItem(WEATHER_DISTANCE_UNIT_STORAGE_KEY, distanceUnit);
     } catch {
@@ -150,24 +157,44 @@ export default function WeatherMap({
     if (!distanceMode) previewLineRef.current?.setLatLngs([]);
   }, [pinMode, distanceMode]);
 
-  // Backspace undoes the last distance point whenever the distance toolbar is visible.
+  // Backspace undoes the last point and Enter mirrors the "Measuring…" button whenever the
+  // distance toolbar is visible. Text fields keep their own keyboard behavior, and Enter
+  // yields to focused controls (buttons, links) so it activates them as usual.
   useEffect(() => {
+    const isTextEntryTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      return (
+        target.isContentEditable ||
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT"
+      );
+    };
+    const isInteractiveTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      return Boolean(
+        target.closest("button, a, [role='button'], [role='link'], [role='menuitem']"),
+      );
+    };
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Backspace" || event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key !== "Backspace" && event.key !== "Enter") return;
+      if (isTextEntryTarget(event.target)) return;
+
+      if (event.key === "Backspace") {
+        if (distancePointsRef.current.length === 0) return;
+        event.preventDefault();
+        previewLineRef.current?.setLatLngs([]);
+        setDistanceState(removeLastDistancePoint);
         return;
       }
-      if (distancePointsRef.current.length === 0) return;
+
+      // Enter acts as the distance toolbar button: finish while measuring, resume once done.
+      if (isInteractiveTarget(event.target) || event.repeat) return;
+      if (!distanceModeRef.current && distancePointsRef.current.length === 0) return;
       event.preventDefault();
-      previewLineRef.current?.setLatLngs([]);
-      setDistanceState(removeLastDistancePoint);
+      onToggleDistanceRef.current();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
