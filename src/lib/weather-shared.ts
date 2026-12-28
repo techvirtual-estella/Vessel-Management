@@ -9,7 +9,7 @@ export const WEATHER_LAYERS: { value: WeatherLayer; label: string; unit: string 
   { value: "waves", label: "Waves", unit: "m" },
 ];
 
-export const WEATHER_GRID_STEP_DEG = 2;
+export const WEATHER_GRID_STEP_DEG = 1;
 
 export type WeatherCurrent = {
   time: string;

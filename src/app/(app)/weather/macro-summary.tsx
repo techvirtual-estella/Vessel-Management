@@ -92,7 +92,7 @@ export function MacroSummary({
                 Updated {formatDateTime(macro.fetchedAt)}
               </span>
             ) : null}
-            <span>Coarse {macro?.gridStepDeg ?? 2}° Open-Meteo model grid · not live radar or satellite</span>
+            <span>Coarse {macro?.gridStepDeg ?? 1}° Open-Meteo model grid · not live radar or satellite</span>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">

@@ -243,7 +243,7 @@ The seed only populates a completely empty database: it skips itself whenever an
 - **Server Actions** in `src/actions/` perform all writes; each validates input, enforces RBAC via `requirePermission`, records audit entries and returns a typed `ActionResult`.
 - **Auth** in `src/lib/auth.ts` (JWT cookie via `jose`, bcrypt hashes, session guard in `src/app/(app)/layout.tsx`), with password-recovery token helpers in `src/lib/password-reset.ts` and public routes `/forgot-password` and `/reset-password`. `src/lib/rbac.ts` holds the role matrix.
 - **Files** in `src/lib/storage.ts` + routes `src/app/api/files/[token]/route.ts` (signed URL) and `src/app/api/files/open/[fileId]/route.ts` (session + module-permission-checked open).
-- **Weather** in `src/lib/weather.ts` (Open-Meteo forecast/marine fetch, parsing, cache, cooldown and stale fallback), `src/lib/weather-shared.ts` (client-safe types, layers/legend, advisory thresholds), `src/lib/ph-ports.ts` (28 curated Philippine ports), `src/actions/weather.ts` (authenticated pin/overview actions), and `src/app/(app)/weather/` (Leaflet map, forecast panel, macro summary and client orchestrator).
+- **Weather** in `src/lib/weather.ts` (Open-Meteo forecast/marine fetch, parsing, cache, cooldown and stale fallback), `src/lib/weather-shared.ts` (client-safe types, layers/legend, advisory thresholds), `src/lib/ph-ports.ts` (31 curated Philippine ports, including RoRo inter-island hubs tagged by operator), `src/actions/weather.ts` (authenticated pin/overview actions), and `src/app/(app)/weather/` (Leaflet map, forecast panel, macro summary and client orchestrator).
 - **Digest** in `src/lib/digest.ts`, scheduler in `src/lib/scheduler.ts`, API in `src/app/api/cron/expiry/route.ts`.
 
 ```

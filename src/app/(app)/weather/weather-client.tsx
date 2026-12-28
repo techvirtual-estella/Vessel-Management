@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import {
   Crosshair,
   Droplets,
@@ -9,7 +9,9 @@ import {
   Link2,
   Loader2,
   MapPin,
+  Ruler,
   Search,
+  Ship,
   Waves,
   Wind,
   X,
@@ -22,6 +24,8 @@ import {
 import {
   PH_PORTS,
   PH_REGION_LABELS,
+  RO_RO_PORTS,
+  RORO_OPERATORS,
   type PhPort,
   type PhRegion,
 } from "@/lib/ph-ports";
@@ -60,6 +64,39 @@ const REGION_OPTIONS: { value: PhRegion | "ALL"; label: string }[] = [
 ];
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
+const WEATHER_OPERATOR_STORAGE_KEY = "weather-operator";
+const WEATHER_OPERATOR_CHANGE_EVENT = "weather-operator-change";
+let operatorMemoryFallback: string | null = null;
+
+function subscribeOperatorStorage(onChange: () => void): () => void {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(WEATHER_OPERATOR_CHANGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(WEATHER_OPERATOR_CHANGE_EVENT, onChange);
+  };
+}
+
+function readOperatorStorage(): string {
+  try {
+    return window.localStorage.getItem(WEATHER_OPERATOR_STORAGE_KEY) ?? "[]";
+  } catch {
+    return operatorMemoryFallback ?? "[]";
+  }
+}
+
+function serverOperatorSnapshot(): string {
+  return "[]";
+}
+
+function writeOperatorStorage(serialized: string): void {
+  try {
+    window.localStorage.setItem(WEATHER_OPERATOR_STORAGE_KEY, serialized);
+  } catch {
+    // Storage may be unavailable (private mode); keep the session value in memory.
+    operatorMemoryFallback = serialized;
+  }
+}
 
 function portSelection(port: PhPort): WeatherSelection {
   return {
@@ -108,9 +145,54 @@ export function WeatherClient({
   const [weatherError, setWeatherError] = useState<string | null>(initialWeatherError);
   const [loading, setLoading] = useState(false);
   const [pinMode, setPinMode] = useState(false);
+  const [distanceMode, setDistanceMode] = useState(false);
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const requestSeqRef = useRef(0);
+
+  // Persisted operator highlights (localStorage) read through an external store so
+  // SSR renders the default and hydration picks up the stored selection.
+  const storedOperators = useSyncExternalStore(
+    subscribeOperatorStorage,
+    readOperatorStorage,
+    serverOperatorSnapshot,
+  );
+  const highlightOperators = useMemo<string[]>(() => {
+    try {
+      const parsed: unknown = JSON.parse(storedOperators);
+      return Array.isArray(parsed)
+        ? parsed.filter((name): name is string => RORO_OPERATORS.includes(name as string))
+        : [];
+    } catch {
+      return [];
+    }
+  }, [storedOperators]);
+
+  function persistOperators(next: string[]) {
+    writeOperatorStorage(JSON.stringify(next));
+    window.dispatchEvent(new Event(WEATHER_OPERATOR_CHANGE_EVENT));
+  }
+
+  function toggleOperator(name: string) {
+    persistOperators(
+      highlightOperators.includes(name)
+        ? highlightOperators.filter((item) => item !== name)
+        : [...highlightOperators, name],
+    );
+  }
+
+  // Pin mode and distance mode are mutually exclusive.
+  function togglePinMode() {
+    const next = !pinMode;
+    setPinMode(next);
+    if (next) setDistanceMode(false);
+  }
+
+  function toggleDistanceMode() {
+    const next = !distanceMode;
+    setDistanceMode(next);
+    if (next) setPinMode(false);
+  }
 
   // Keep the URL shareable: /weather?port=slug or /weather?lat=..&lon=..
   useEffect(() => {
@@ -381,7 +463,7 @@ export function WeatherClient({
 
               <button
                 type="button"
-                onClick={() => setPinMode((value) => !value)}
+                onClick={togglePinMode}
                 aria-pressed={pinMode}
                 className={
                   pinMode
@@ -391,6 +473,20 @@ export function WeatherClient({
               >
                 <Crosshair className="size-3.5" />
                 {pinMode ? "Click map to pin…" : "Pin a point"}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleDistanceMode}
+                aria-pressed={distanceMode}
+                className={
+                  distanceMode
+                    ? "inline-flex h-9 items-center gap-1.5 rounded-lg border border-indigo-500 bg-indigo-50 px-3 text-xs font-semibold text-indigo-800"
+                    : "inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800"
+                }
+              >
+                <Ruler className="size-3.5" />
+                {distanceMode ? "Measuring…" : "Measure distance"}
               </button>
 
               <button
@@ -450,9 +546,56 @@ export function WeatherClient({
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-0.5 inline-flex items-center gap-1 text-[.75rem] font-medium text-slate-500">
+                <Ship className="size-3.5" /> RoRo operator
+              </span>
+              {RORO_OPERATORS.map((name) => {
+                const active = highlightOperators.includes(name);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleOperator(name)}
+                    className={
+                      active
+                        ? "rounded-md bg-[#0c2140] px-2.5 py-1 text-xs font-semibold text-white"
+                        : "rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                    }
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+              {highlightOperators.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => persistOperators([])}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                >
+                  Clear
+                </button>
+              ) : null}
+              {highlightOperators.length > 0 ? (
+                <span className="text-[.7rem] text-slate-400">
+                  {RO_RO_PORTS.filter((port) =>
+                    highlightOperators.some((name) => port.operators?.includes(name)),
+                  ).length} ports highlighted
+                </span>
+              ) : null}
+            </div>
+
             {pinMode ? (
               <div className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-900">
                 Pin mode is on. Click anywhere on the map to load a forecast for that point.
+              </div>
+            ) : null}
+
+            {distanceMode ? (
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900">
+                Distance mode is on. Click ports or map points to add legs; use Undo, Clear and the nm/km
+                toggle in the map toolbar.
               </div>
             ) : null}
           </div>
@@ -464,6 +607,8 @@ export function WeatherClient({
               region={region}
               selected={selection}
               pinMode={pinMode}
+              distanceMode={distanceMode}
+              highlightOperators={highlightOperators}
               onSelectPort={selectPort}
               onPinLocation={handlePinLocation}
             />
@@ -496,7 +641,7 @@ export function WeatherClient({
                 </span>
               </span>
               <span>
-                Overview: coarse Open-Meteo forecast model grid ({macro?.gridStepDeg ?? 2}° cells) — not live radar or
+                Overview: coarse Open-Meteo forecast model grid ({macro?.gridStepDeg ?? 1}° cells) — not live radar or
                 satellite. Map tiles © OpenStreetMap contributors.
               </span>
             </div>

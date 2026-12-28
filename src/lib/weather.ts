@@ -20,12 +20,14 @@ const FETCH_TIMEOUT_MS = 10_000;
 
 const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 const MARINE_URL = "https://marine-api.open-meteo.com/v1/marine";
-const MACRO_CACHE_KEY = "macro:ph:v1";
+const MACRO_CACHE_KEY = "macro:ph:v2";
 const GRID_BATCH_SIZE = 40;
 
-// Centres of 2-degree cells covering 5–21°N and 116–128°E (48 cells).
-const GRID_LAT_CENTRES = [6, 8, 10, 12, 14, 16, 18, 20];
-const GRID_LON_CENTRES = [117, 119, 121, 123, 125, 127];
+// Centres of 1-degree cells covering 5–21°N and 116–128°E (192 cells).
+const GRID_LAT_CENTRES = [
+  5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.5, 14.5, 15.5, 16.5, 17.5, 18.5, 19.5, 20.5,
+];
+const GRID_LON_CENTRES = [116.5, 117.5, 118.5, 119.5, 120.5, 121.5, 122.5, 123.5, 124.5, 125.5, 126.5, 127.5];
 
 type RawRecord = Record<string, unknown>;
 

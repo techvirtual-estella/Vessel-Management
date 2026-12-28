@@ -97,7 +97,6 @@ export default async function WeatherPage({
     <div>
       <PageHeader
         title="Weather"
-        description="Whole-Philippines weather overview from Open-Meteo forecast model data, then zoom into a Philippine port or pinned point for local conditions, marine outlook, hourly detail and a 7-day forecast. Forecasts are advisory only — not official warnings or live radar."
         actions={
           <Link
             href="https://www.pagasa.dost.gov.ph/"
