@@ -56,6 +56,27 @@ function formatDistance(nm: number, unit: DistanceUnit): string {
   return `${(unit === "nm" ? nm : nm * KM_PER_NM).toFixed(1)} ${unit}`;
 }
 
+type DistanceState = {
+  points: L.LatLng[];
+  redo: L.LatLng[];
+};
+
+function removeLastDistancePoint(state: DistanceState): DistanceState {
+  if (state.points.length === 0) return state;
+  return {
+    points: state.points.slice(0, -1),
+    redo: [...state.redo, state.points[state.points.length - 1]],
+  };
+}
+
+function restoreDistancePoint(state: DistanceState): DistanceState {
+  if (state.redo.length === 0) return state;
+  return {
+    points: [...state.points, state.redo[state.redo.length - 1]],
+    redo: state.redo.slice(0, -1),
+  };
+}
+
 function pinIcon(): L.DivIcon {
   return L.divIcon({
     className: "weather-pin-icon",
@@ -89,7 +110,9 @@ export default function WeatherMap({
   const pinModeRef = useRef(pinMode);
   const distanceModeRef = useRef(distanceMode);
   const distancePointsRef = useRef<L.LatLng[]>([]);
-  const [distancePoints, setDistancePoints] = useState<L.LatLng[]>([]);
+  const [distanceState, setDistanceState] = useState<DistanceState>({ points: [], redo: [] });
+  const distancePoints = distanceState.points;
+  const redoStack = distanceState.redo;
   const [distanceUnit, setDistanceUnit] = useState<DistanceUnit>(() => {
     if (typeof window === "undefined") return "nm";
     try {
@@ -127,6 +150,29 @@ export default function WeatherMap({
     if (!distanceMode) previewLineRef.current?.setLatLngs([]);
   }, [pinMode, distanceMode]);
 
+  // Backspace undoes the last distance point whenever the distance toolbar is visible.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Backspace" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (distancePointsRef.current.length === 0) return;
+      event.preventDefault();
+      previewLineRef.current?.setLatLngs([]);
+      setDistanceState(removeLastDistancePoint);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   // Create the Leaflet map once.
   useEffect(() => {
     const container = containerRef.current;
@@ -160,7 +206,8 @@ export default function WeatherMap({
 
     const handleClick = (event: L.LeafletMouseEvent) => {
       if (distanceModeRef.current) {
-        setDistancePoints((prev) => [...prev, event.latlng]);
+        // A fresh point starts a new branch, so any redo history is discarded.
+        setDistanceState((state) => ({ points: [...state.points, event.latlng], redo: [] }));
         return;
       }
       if (pinModeRef.current) {
@@ -366,29 +413,48 @@ export default function WeatherMap({
     [distancePoints],
   );
   const legCount = Math.max(0, distancePoints.length - 1);
+  const measurementLabel =
+    distancePoints.length === 1
+      ? "1 point"
+      : `${formatDistance(totalNm, distanceUnit)} · ${legCount} ${legCount === 1 ? "leg" : "legs"}`;
   const distanceLabel =
     distancePoints.length === 0
       ? "Click the map to start measuring"
-      : distancePoints.length === 1
-        ? "1 point · click to add more"
-        : `${formatDistance(totalNm, distanceUnit)} · ${legCount} ${legCount === 1 ? "leg" : "legs"}`;
+      : distanceMode
+        ? distancePoints.length === 1
+          ? "1 point · click to add more"
+          : measurementLabel
+        : `Done · ${measurementLabel}`;
 
   const undoDistancePoint = () => {
     previewLineRef.current?.setLatLngs([]);
-    setDistancePoints((prev) => prev.slice(0, -1));
+    setDistanceState(removeLastDistancePoint);
+  };
+
+  const redoDistancePoint = () => {
+    previewLineRef.current?.setLatLngs([]);
+    setDistanceState(restoreDistancePoint);
   };
 
   const clearDistance = () => {
     previewLineRef.current?.setLatLngs([]);
-    setDistancePoints([]);
+    setDistanceState({ points: [], redo: [] });
   };
 
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="weather-map h-full w-full" aria-label="Philippines weather map" />
-      {distanceMode ? (
+      {distanceMode || distancePoints.length > 0 ? (
         <div className="pointer-events-auto absolute right-3 top-3 z-[1000] flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-white/95 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur">
-          <span className="font-semibold text-slate-800 tabular-nums">{distanceLabel}</span>
+          <span
+            className={
+              distanceMode
+                ? "font-semibold text-slate-800 tabular-nums"
+                : "font-semibold text-emerald-700 tabular-nums"
+            }
+          >
+            {distanceLabel}
+          </span>
           <div className="flex overflow-hidden rounded-md border border-slate-200">
             {(["nm", "km"] as const).map((unit) => (
               <button
@@ -410,9 +476,19 @@ export default function WeatherMap({
             type="button"
             onClick={undoDistancePoint}
             disabled={distancePoints.length === 0}
+            title="Remove the last point (Backspace)"
             className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[.7rem] font-medium text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Undo
+          </button>
+          <button
+            type="button"
+            onClick={redoDistancePoint}
+            disabled={redoStack.length === 0}
+            title="Restore the last undone point"
+            className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[.7rem] font-medium text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Redo
           </button>
           <button
             type="button"

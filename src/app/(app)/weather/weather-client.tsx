@@ -479,6 +479,11 @@ export function WeatherClient({
                 type="button"
                 onClick={toggleDistanceMode}
                 aria-pressed={distanceMode}
+                title={
+                  distanceMode
+                    ? "Finish measuring — the points stay on the map"
+                    : "Click the map to measure distances"
+                }
                 className={
                   distanceMode
                     ? "inline-flex h-9 items-center gap-1.5 rounded-lg border border-indigo-500 bg-indigo-50 px-3 text-xs font-semibold text-indigo-800"
@@ -594,8 +599,9 @@ export function WeatherClient({
 
             {distanceMode ? (
               <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900">
-                Distance mode is on. Click ports or map points to add legs; use Undo, Clear and the nm/km
-                toggle in the map toolbar.
+                Distance mode is on. Click ports or map points to add legs; press Backspace or use Undo,
+                Redo, Clear and the nm/km toggle in the map toolbar. Click &ldquo;Measuring…&rdquo; again
+                to finish &mdash; the points stay on the map.
               </div>
             ) : null}
           </div>
